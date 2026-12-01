@@ -21,6 +21,7 @@ from .format import uSwidFormatBase
 from .errors import NotSupportedError
 from .component import uSwidComponent, uSwidComponentType
 from .entity import uSwidEntity, uSwidEntityRole
+from .enums import uSwidVersionScheme
 from .link import uSwidLink, uSwidLinkRel
 from .hash import uSwidHash, uSwidHashAlg
 from .payload import uSwidPayload
@@ -477,7 +478,12 @@ class uSwidFormatCoswid(uSwidFormatBase):
         component.tag_version = data.get(uSwidGlobalMap.TAG_VERSION, 0)
         component.software_name = data.get(uSwidGlobalMap.SOFTWARE_NAME, None)
         component.software_version = data.get(uSwidGlobalMap.SOFTWARE_VERSION, None)
-        component.version_scheme = data.get(uSwidGlobalMap.VERSION_SCHEME, None)
+        version_scheme = data.get(uSwidGlobalMap.VERSION_SCHEME, None)
+        if version_scheme is not None:
+            try:
+                component.version_scheme = uSwidVersionScheme(version_scheme)
+            except ValueError:
+                print(f"ignoring invalid version scheme of {version_scheme}")
 
         # optional metadata
         for sm in _get_one_or_more(data, uSwidGlobalMap.SOFTWARE_META):

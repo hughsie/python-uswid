@@ -1573,6 +1573,19 @@ rel = see-also
         self.assertEqual(entity.name, "foo")
         self.assertEqual(entity.roles, [uSwidEntityRole.TAG_CREATOR])
 
+    def test_coswid_load_version_scheme(self):
+        """coSWID version schemes are loaded as an enum"""
+        component = uSwidComponent(tag_id="foo", software_version="1.2.3")
+        component.version_scheme = uSwidVersionScheme.SEMVER
+        component.add_entity(
+            uSwidEntity(name="test", roles=[uSwidEntityRole.TAG_CREATOR])
+        )
+        blob = uSwidFormatCoswid().save(uSwidContainer([component]))
+        component2 = uSwidFormatCoswid().load(blob)[0]
+        self.assertIsInstance(component2.version_scheme, uSwidVersionScheme)
+        self.assertEqual(component2.version_scheme, uSwidVersionScheme.SEMVER)
+        self.assertEqual(str(component2.version_scheme), "semver")
+
 
 if __name__ == "__main__":
     unittest.main()
