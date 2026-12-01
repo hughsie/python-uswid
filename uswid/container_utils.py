@@ -63,7 +63,7 @@ def container_generate(container: uSwidContainer) -> None:
 
 
 def container_roundtrip(container: uSwidContainer, verbose: bool = False) -> None:
-    """rountrip the container into a few different SBOM formats"""
+    """Roundtrip the container into a few different SBOM formats"""
 
     try:
         component: uSwidComponent = container[0]  # type: ignore[index]

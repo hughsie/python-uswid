@@ -52,7 +52,7 @@ unittest.TestCase.maxDiff = None
 
 
 class TestSwidEntity(unittest.TestCase):
-    """Tescases for components, entities, links, evidence and payloads"""
+    """Testcases for components, entities, links, evidence and payloads"""
 
     def setUp(self):
         self.git_path = "/tmp/uswid-test-git-tree"

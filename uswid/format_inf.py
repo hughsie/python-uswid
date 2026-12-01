@@ -165,7 +165,7 @@ class uSwidFormatInf(uSwidFormatBase):
         except KeyError:
             component.software_version = "NOASSERTION"
 
-        # get the source hash and licence from each source file
+        # get the source hash and license from each source file
         colloquial_version = hashlib.sha256()
         for fn in self._inf_data.get("Sources", []):
 
