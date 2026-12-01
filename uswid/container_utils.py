@@ -11,6 +11,7 @@ from typing import List, Dict, Any
 from random import choices, randrange
 import uuid
 import string
+from datetime import datetime
 
 from .container import uSwidContainer
 from .component import uSwidComponent
@@ -220,24 +221,31 @@ def container_roundtrip(container: uSwidContainer, verbose: bool = False) -> Non
                     )
 
         # evidence
-        for evidence in component.evidences:
+        for idx, evidence in enumerate(component.evidences):
             # check still exists
-            evidence_new = component_new.get_evidence_by_rel(evidence.rel)
-            if not evidence_new:
+            if idx >= len(component_new.evidences):
                 differences.append(
                     {
                         "class": "uSwidEvidence",
-                        "name": evidence.rel,
+                        "name": evidence.device_id,
                     }
                 )
                 continue
+            evidence_new = component_new.evidences[idx]
 
             # check values
             for key in [
                 "date",
                 "device_id",
             ]:
-                if getattr(evidence, key) != getattr(evidence_new, key):
+                value = getattr(evidence, key)
+                value_new = getattr(evidence_new, key)
+
+                # naive dates are serialized as local time, so compare the instant
+                if isinstance(value, datetime) and isinstance(value_new, datetime):
+                    value = value.timestamp()
+                    value_new = value_new.timestamp()
+                if value != value_new:
                     differences.append(
                         {
                             "class": "uSwidEvidence",
