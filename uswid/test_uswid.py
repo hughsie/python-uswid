@@ -43,6 +43,7 @@ from .format_spdx import (
     uSwidFormatSpdx,
     _get_graph_nodes_by_type,
     _detect_spdx_json_version,
+    _convert_hash_alg_id,
 )
 from .format_inf import uSwidFormatInf
 from .format_uswid import uSwidFormatUswid
@@ -1688,6 +1689,11 @@ rel = see-also
         component5 = uSwidFormatCycloneDX().load(json.dumps(root).encode())[0]
         self.assertEqual(component5.evidences[0].device_id, "dev")
         self.assertIsNone(component3.evidences[0].date)
+
+    def test_spdx_save_sha1(self):
+        """SPDX exports SHA-1 checksums with the correct algorithm"""
+        self.assertEqual(_convert_hash_alg_id(uSwidHashAlg.SHA1), "SHA1")
+        self.assertEqual(_convert_hash_alg_id(uSwidHashAlg.SHA256), "SHA256")
 
 
 if __name__ == "__main__":
