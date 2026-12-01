@@ -118,7 +118,6 @@ def container_roundtrip(container: uSwidContainer, verbose: bool = False) -> Non
             "colloquial_version",
             "edition",
             "revision",
-            "edition",
             "persistent_id",
             "activation_status",
             "cpe",
