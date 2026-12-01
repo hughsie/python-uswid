@@ -84,7 +84,8 @@ class uSwidLink:
         spdx_id: Optional[str] = None,
     ):
         """Initializes uSwidLink"""
-        self._href: Optional[str] = href
+        self._href: Optional[str] = None
+        self.href = href
         self._rel: Optional[uSwidLinkRel] = rel
         self.use: Optional[uSwidLinkUse] = use
         self.component: Optional[uSwidComponent] = None
@@ -125,7 +126,7 @@ class uSwidLink:
     def href(self, href: Optional[str]) -> None:
         """Sets href, converting it to a UUID as required"""
         if href and href.startswith("swid:"):
-            maybe_uuid: str = href.split(":")[1]
+            maybe_uuid: str = href[5:]
             try:
                 _ = uuid.UUID(maybe_uuid)
             except ValueError:

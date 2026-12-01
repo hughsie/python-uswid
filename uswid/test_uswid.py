@@ -1916,6 +1916,32 @@ rel = see-also
         self.assertEqual(vcs.dirpath, os.getcwd())
         self.assertEqual(vcs.filepath, os.path.join(os.getcwd(), "README.md"))
 
+    def test_link_constructor_swid_name(self):
+        """swid: names are converted to UUIDs in the constructor too"""
+        link = uSwidLink(href="swid:foo")
+        link2 = uSwidLink()
+        link2.href = "swid:foo"
+        self.assertEqual(link.href, link2.href)
+        self.assertNotEqual(link.href, "swid:foo")
+
+        # the complete name is used, matching the component tag ID
+        link_a = uSwidLink(href="swid:vendor:lib-a")
+        link_b = uSwidLink(href="swid:vendor:lib-b")
+        self.assertNotEqual(link_a.href, link_b.href)
+        self.assertEqual(
+            link_a.href, f"swid:{uSwidComponent(tag_id='swid:vendor:lib-a').tag_id}"
+        )
+
+        # links still resolve to components using the literal tag ID
+        component_foo = uSwidComponent(tag_id="foo", software_name="foo")
+        component_bar = uSwidComponent(tag_id="bar", software_name="bar")
+        component_bar.add_link(uSwidLink(rel=uSwidLinkRel.COMPONENT, href="swid:foo"))
+        container = uSwidContainer([component_foo, component_bar])
+        root = json.loads(uSwidFormatCycloneDX().save(container))
+        self.assertEqual(root["dependencies"][0]["dependsOn"], "foo")
+        container.depsolve()
+        self.assertEqual(component_bar.links[0].component, component_foo)
+
 
 if __name__ == "__main__":
     unittest.main()
