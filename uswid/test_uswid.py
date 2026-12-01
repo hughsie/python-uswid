@@ -1616,6 +1616,79 @@ rel = see-also
         self.assertEqual(container[0].tag_version, 0)
         uSwidFormatCycloneDX().save(container)
 
+    def test_cyclonedx_evidence_roundtrip(self):
+        """CycloneDX evidence is saved as root annotations and loaded back"""
+        component = uSwidComponent(tag_id="foo", software_version="1.2.3")
+        component.add_evidence(
+            uSwidEvidence(
+                date=datetime.datetime(2026, 1, 1, tzinfo=datetime.timezone.utc),
+                device_id="dev",
+            )
+        )
+        blob = uSwidFormatCycloneDX().save(uSwidContainer([component]))
+        root = json.loads(blob)
+        self.assertEqual(root["annotations"][0]["subjects"], ["foo"])
+        self.assertNotIn("annotations", root["components"][0])
+        component2 = uSwidFormatCycloneDX().load(blob)[0]
+        self.assertEqual(len(component2.evidences), 1)
+        self.assertEqual(component2.evidences[0].device_id, "dev")
+        self.assertEqual(
+            component2.evidences[0].date,
+            datetime.datetime(2026, 1, 1, tzinfo=datetime.timezone.utc),
+        )
+
+        # the annotator is an object, and the timestamp and text are required
+        annotation = root["annotations"][0]
+        self.assertEqual(annotation["annotator"]["component"]["name"], "uSWID")
+        self.assertEqual(annotation["timestamp"], "2026-01-01T00:00:00+00:00")
+        self.assertEqual(annotation["text"], "dev")
+        component_nodate = uSwidComponent(tag_id="bar", software_version="1.2.3")
+        component_nodate.add_evidence(uSwidEvidence())
+        fmt = uSwidFormatCycloneDX()
+        fmt.timestamp = "2025-01-01T00:00:00+00:00"
+        annotation = json.loads(fmt.save(uSwidContainer([component_nodate])))[
+            "annotations"
+        ][0]
+        self.assertEqual(annotation["timestamp"], "2025-01-01T00:00:00+00:00")
+        self.assertEqual(annotation["text"], "")
+
+        # subjects use the bom-ref, even when the tag ID is converted
+        root = {
+            "bomFormat": "CycloneDX",
+            "components": [{"bom-ref": "swid:foo", "name": "a", "version": "1.0"}],
+            "annotations": [
+                {
+                    "subjects": ["swid:foo"],
+                    "timestamp": "2026-01-01T00:00:00+00:00",
+                    "text": "dev",
+                }
+            ],
+        }
+        component4 = uSwidFormatCycloneDX().load(json.dumps(root).encode())[0]
+        self.assertNotEqual(component4.tag_id, "swid:foo")
+        self.assertEqual(component4.evidences[0].device_id, "dev")
+
+        # annotations without a timestamp or bom-ref are fine
+        root = {
+            "bomFormat": "CycloneDX",
+            "components": [{"bom-ref": "foo", "name": "a", "version": "1.0"}],
+            "annotations": [{"subjects": ["foo"], "text": "dev"}],
+        }
+        component3 = uSwidFormatCycloneDX().load(json.dumps(root).encode())[0]
+        self.assertEqual(component3.evidences[0].device_id, "dev")
+
+        # components without a tag ID get a reference for the annotation
+        component5 = uSwidComponent(software_name="a", software_version="1.0")
+        component5.add_evidence(uSwidEvidence(device_id="dev"))
+        root = json.loads(uSwidFormatCycloneDX().save(uSwidContainer([component5])))
+        self.assertTrue(root["components"][0]["bom-ref"])
+        self.assertEqual(
+            root["annotations"][0]["subjects"], [root["components"][0]["bom-ref"]]
+        )
+        component5 = uSwidFormatCycloneDX().load(json.dumps(root).encode())[0]
+        self.assertEqual(component5.evidences[0].device_id, "dev")
+        self.assertIsNone(component3.evidences[0].date)
+
 
 if __name__ == "__main__":
     unittest.main()
