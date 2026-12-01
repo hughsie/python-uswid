@@ -49,6 +49,7 @@ from .format_spdx import (
 )
 from .format_inf import uSwidFormatInf
 from .format_uswid import uSwidFormatUswid
+from .problem import uSwidProblem
 from .container_utils import container_roundtrip
 from .format_goswid import uSwidFormatGoswid
 from .format_pkgconfig import uSwidFormatPkgconfig
@@ -1950,6 +1951,13 @@ rel = see-also
         self.assertEqual(purl.name, "api")
         self.assertEqual(
             str(purl), "pkg:golang/google.golang.org/genproto/googleapis/api@1.0"
+        )
+
+    def test_problem_repr(self):
+        """uSwidProblem repr is balanced"""
+        self.assertEqual(
+            repr(uSwidProblem("all", "foo", since="0.4.7")),
+            'uSwidProblem(kind=all, description="foo", since="0.4.7")',
         )
 
 
