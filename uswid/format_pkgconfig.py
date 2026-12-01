@@ -60,7 +60,7 @@ class uSwidFormatPkgconfig(uSwidFormatBase):
         # read out properties
         for line in blob.decode().split("\n"):
             try:
-                key, value = line.split(":", maxsplit=2)
+                key, value = line.split(":", maxsplit=1)
             except ValueError:
                 continue
             if key == "Name":
