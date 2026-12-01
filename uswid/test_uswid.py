@@ -1695,6 +1695,16 @@ rel = see-also
         self.assertEqual(_convert_hash_alg_id(uSwidHashAlg.SHA1), "SHA1")
         self.assertEqual(_convert_hash_alg_id(uSwidHashAlg.SHA256), "SHA256")
 
+    def test_spdx_save_created_utc(self):
+        """SPDX creation time is in UTC"""
+        component = uSwidComponent(tag_id="foo", software_version="1.2.3")
+        root = json.loads(uSwidFormatSpdx().save(uSwidContainer([component])))
+        created = datetime.datetime.strptime(
+            root["creationInfo"]["created"], "%Y-%m-%dT%H:%M:%SZ"
+        ).replace(tzinfo=datetime.timezone.utc)
+        now = datetime.datetime.now(datetime.timezone.utc)
+        self.assertLess(abs((now - created).total_seconds()), 60)
+
 
 if __name__ == "__main__":
     unittest.main()
