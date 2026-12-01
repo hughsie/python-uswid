@@ -47,6 +47,7 @@ from .format_spdx import (
 )
 from .format_inf import uSwidFormatInf
 from .format_uswid import uSwidFormatUswid
+from .format_pkgconfig import uSwidFormatPkgconfig
 from .vcs import uSwidVcs
 
 from .purl import uSwidPurl
@@ -1720,6 +1721,13 @@ rel = see-also
         component.product = "Acme Product"
         blob = uSwidFormatSpdx().save(uSwidContainer([component]))
         self.assertEqual(json.loads(blob)["packages"][0]["name"], "Acme Product")
+
+    def test_pkgconfig_load_colon(self):
+        """pkg-config values may contain a colon"""
+        component = uSwidFormatPkgconfig().load(
+            b"Name: foo\nVersion: 1.2.3\nDescription: Foo: a library\n"
+        )[0]
+        self.assertEqual(component.summary, "Foo: a library")
 
 
 if __name__ == "__main__":
