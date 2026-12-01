@@ -17,6 +17,8 @@ import shutil
 import tempfile
 import subprocess
 import json
+import io
+import contextlib
 
 from lxml import etree as ET
 
@@ -47,6 +49,7 @@ from .format_spdx import (
 )
 from .format_inf import uSwidFormatInf
 from .format_uswid import uSwidFormatUswid
+from .container_utils import container_roundtrip
 from .format_goswid import uSwidFormatGoswid
 from .format_pkgconfig import uSwidFormatPkgconfig
 from .vcs import uSwidVcs
@@ -1772,6 +1775,31 @@ rel = see-also
         container = fmt.load(blob)
         self.assertEqual(fmt.format, uSwidPayloadFormat.COSWID)
         self.assertEqual(container[0].tag_id, "foobarbaz")
+
+    def test_container_roundtrip_evidence(self):
+        """Roundtripping components with evidence works"""
+        component = uSwidComponent(
+            tag_id="foo", software_name="foo", software_version="1.2.3"
+        )
+        component.add_entity(
+            uSwidEntity(name="test", roles=[uSwidEntityRole.TAG_CREATOR])
+        )
+        component.add_evidence(
+            uSwidEvidence(
+                date=datetime.datetime(2026, 1, 1, tzinfo=datetime.timezone.utc),
+                device_id="dev",
+            )
+        )
+        with contextlib.redirect_stdout(io.StringIO()) as f:
+            container_roundtrip(uSwidContainer([component]))
+        self.assertIn("CoSWID: 100%", f.getvalue())
+
+        # naive dates are the same instant when loaded back as UTC
+        component.evidences[0].date = datetime.datetime(2026, 1, 1, 12, 0, 0)
+        with contextlib.redirect_stdout(io.StringIO()) as f:
+            container_roundtrip(uSwidContainer([component]))
+        self.assertIn("CoSWID: 100%", f.getvalue())
+        self.assertNotIn("uSwidEvidence.date", f.getvalue())
 
 
 if __name__ == "__main__":
