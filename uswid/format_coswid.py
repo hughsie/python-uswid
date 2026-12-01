@@ -433,7 +433,7 @@ class uSwidFormatCoswid(uSwidFormatBase):
         for role in entity_roles:
             try:
                 entity.roles.append(uSwidEntityRole(int(role)))
-            except KeyError:
+            except ValueError:
                 print(f"ignoring invalid role of {role}")
                 continue
 
