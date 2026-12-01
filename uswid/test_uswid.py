@@ -1758,6 +1758,21 @@ rel = see-also
         self.assertEqual(entity.name, "foo")
         self.assertEqual(entity.roles, [])
 
+    def test_uswid_load_old_header_format(self):
+        """Older uSWID headers always use a coSWID payload"""
+        component = uSwidComponent(
+            tag_id="foobarbaz", software_name="foo", software_version="1.2.3"
+        )
+        component.add_entity(
+            uSwidEntity(name="test", roles=[uSwidEntityRole.TAG_CREATOR])
+        )
+        blob = uSwidFormatUswid().save(uSwidContainer([component]))
+        self.assertEqual(blob[16], 2)
+        fmt = uSwidFormatUswid(fmt=uSwidPayloadFormat.CYCLONEDX)
+        container = fmt.load(blob)
+        self.assertEqual(fmt.format, uSwidPayloadFormat.COSWID)
+        self.assertEqual(container[0].tag_id, "foobarbaz")
+
 
 if __name__ == "__main__":
     unittest.main()
