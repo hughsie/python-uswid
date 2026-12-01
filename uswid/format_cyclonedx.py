@@ -149,7 +149,7 @@ class uSwidFormatCycloneDX(uSwidFormatBase):
         component.software_name = data.get("name")
         component.software_version = data.get("version")
         component.summary = data.get("description")
-        component.tag_id = data.get("bom-ref", str(uuid.uuid4()))
+        component.tag_id = data.get("bom-ref")
 
         if "swid" in data:
             if not component.tag_id:
@@ -159,6 +159,8 @@ class uSwidFormatCycloneDX(uSwidFormatBase):
             if not component.software_version:
                 component.software_version = data["swid"].get("version")
             component.tag_version = data["swid"].get("tagVersion")
+        if not component.tag_id:
+            component.tag_id = str(uuid.uuid4())
         for eref_data in data.get("externalReferences", []):
             if eref_data["type"] == "vcs":
                 component.add_link(

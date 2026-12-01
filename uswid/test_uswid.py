@@ -1586,6 +1586,20 @@ rel = see-also
         self.assertEqual(component2.version_scheme, uSwidVersionScheme.SEMVER)
         self.assertEqual(str(component2.version_scheme), "semver")
 
+    def test_cyclonedx_load_swid_tag_id(self):
+        """CycloneDX components without a bom-ref use swid.tagId"""
+        root = {
+            "bomFormat": "CycloneDX",
+            "version": 1,
+            "components": [
+                {"name": "a", "version": "1.0", "swid": {"tagId": "my-tag"}},
+                {"name": "b", "version": "1.0"},
+            ],
+        }
+        container = uSwidFormatCycloneDX().load(json.dumps(root).encode())
+        self.assertEqual(container[0].tag_id, "my-tag")
+        self.assertTrue(container[1].tag_id)
+
 
 if __name__ == "__main__":
     unittest.main()
