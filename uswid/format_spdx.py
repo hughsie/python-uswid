@@ -10,7 +10,7 @@ from typing import Dict, Any, Optional, List
 
 import json
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 
 from .container import uSwidContainer
 from .format import uSwidFormatBase
@@ -368,7 +368,7 @@ class uSwidFormatSpdx(uSwidFormatBase):
         # generator
         root["creationInfo"] = {
             "creators": ["Tool: uSWID"],
-            "created": datetime.now().strftime("%FT%TZ"),
+            "created": datetime.now(timezone.utc).strftime("%FT%TZ"),
         }
 
         # tag creator
