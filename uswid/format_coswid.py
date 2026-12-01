@@ -263,8 +263,7 @@ class uSwidFormatCoswid(uSwidFormatBase):
         # general component section
         data: Dict[uSwidGlobalMap, Any] = {}
 
-        if component.lang:
-            data[uSwidGlobalMap.LANG] = component.lang
+        data[uSwidGlobalMap.LANG] = component.lang or "en-US"
         if component.tag_id:
             try:
                 data[uSwidGlobalMap.TAG_ID] = uuid.UUID(hex=component.tag_id).bytes
@@ -508,6 +507,10 @@ class uSwidFormatCoswid(uSwidFormatBase):
                     component.type = uSwidComponentType.from_str(value)
                 elif key == uSwidGlobalMap.PRODUCT_FAMILY:
                     component.cpe = value
+
+        # the media is not exported for firmware
+        if not component.type:
+            component.type = uSwidComponentType.FIRMWARE
 
         # payload
         file_datas = []

@@ -120,8 +120,7 @@ class uSwidFormatGoswid(uSwidFormatBase):
     def _save_component_internal(self, component: uSwidComponent) -> Dict[str, Any]:
         # component
         root: Dict[str, Any] = {}
-        if component.lang:
-            root["lang"] = component.lang
+        root["lang"] = component.lang or "en-US"
         if component.tag_id:
             root["tag-id"] = component.tag_id
         if component.tag_version:

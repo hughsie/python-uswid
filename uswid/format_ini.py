@@ -139,8 +139,7 @@ class uSwidFormatIni(uSwidFormatBase):
             main["tag-id"] = component.tag_id
         if component.tag_version:
             main["tag-version"] = str(component.tag_version)
-        if component.type:
-            main["type"] = str(component.type)
+        main["type"] = str(component.type or uSwidComponentType.FIRMWARE)
         if component.software_name:
             main["software-name"] = component.software_name
         if component.software_version:
