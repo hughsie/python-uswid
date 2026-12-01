@@ -497,7 +497,7 @@ def main():
                         )
                     component.remove_link(link)
         if fixup_dep_remove_strs:
-            print(f"Fixup required in {filepath}:")
+            print("Fixup required:")
             for fixup_str in fixup_dep_remove_strs:
                 print(f" - {fixup_str}")
 
