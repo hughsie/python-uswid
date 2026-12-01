@@ -14,6 +14,7 @@ import unittest
 import datetime
 from typing import Optional, Any
 import shutil
+import tempfile
 import subprocess
 import json
 
@@ -27,7 +28,7 @@ from .container import uSwidContainer
 from .errors import NotSupportedError
 from .link import uSwidLink, uSwidLinkRel
 from .entity import uSwidEntity, uSwidEntityRole
-from .enums import uSwidVersionScheme
+from .enums import uSwidVersionScheme, uSwidPayloadCompression, uSwidPayloadFormat
 from .component import uSwidComponent, uSwidComponentType
 from .hash import uSwidHash, uSwidHashAlg
 from .payload import uSwidPayload
@@ -44,6 +45,7 @@ from .format_spdx import (
     _detect_spdx_json_version,
 )
 from .format_inf import uSwidFormatInf
+from .format_uswid import uSwidFormatUswid
 from .vcs import uSwidVcs
 
 from .purl import uSwidPurl
@@ -290,7 +292,9 @@ class TestSwidEntity(unittest.TestCase):
       "dependsOn": "pkg:github/tianocore/edk2@202411#BaseLib"
     }
   ]
-}""".replace("@USWID_VERSION@", tool_version),
+}""".replace(
+                "@USWID_VERSION@", tool_version
+            ),
         )
 
     def test_vcs_verfmt(self):
@@ -1068,7 +1072,6 @@ rel = see-also
         """SPDX 3.0 graph helper should handle missing graph"""
         self.assertIsNone(_get_graph_nodes_by_type({}, "CreationInfo"))
 
-
     def test_spdx_get_graph_nodes_by_type_graph_is_empty(self):
         """SPDX 3.0 graph helper should handle empty graph"""
         data: dict[str, Any] = {"@graph": []}
@@ -1081,11 +1084,17 @@ rel = see-also
         jsonstr = {
             "@graph": [
                 {"type": "CreationInfo", "specVersion": "SPDX-3.0.1"},
-                {"type": "software_Package", "spdxId": "http://spdx.example.com/Package1"},
-                {"type": "software_Package", "spdxId": "http://spdx.example.com/Package2"},
-                {"type": ["CreationInfo"]}, # ignore non-string type fields
-                "not-a-dict",   # ignore non-dict entries
-                {"name": "no-type"},    # ignore dicts without a type field
+                {
+                    "type": "software_Package",
+                    "spdxId": "http://spdx.example.com/Package1",
+                },
+                {
+                    "type": "software_Package",
+                    "spdxId": "http://spdx.example.com/Package2",
+                },
+                {"type": ["CreationInfo"]},  # ignore non-string type fields
+                "not-a-dict",  # ignore non-dict entries
+                {"name": "no-type"},  # ignore dicts without a type field
             ]
         }
         nodes = _get_graph_nodes_by_type(jsonstr, "software_Package")
@@ -1122,8 +1131,14 @@ rel = see-also
         jsonstr = {
             "@graph": [
                 {"type": "CreationInfo", "specVersion": "SPDX-3.0.1"},
-                {"type": "software_Package", "spdxId": "http://spdx.example.com/Package1"},
-                {"type": "software_Package", "spdxId": "http://spdx.example.com/Package2"},
+                {
+                    "type": "software_Package",
+                    "spdxId": "http://spdx.example.com/Package1",
+                },
+                {
+                    "type": "software_Package",
+                    "spdxId": "http://spdx.example.com/Package2",
+                },
             ]
         }
         self.assertEqual(_detect_spdx_json_version(jsonstr), "3.0")
@@ -1187,8 +1202,14 @@ rel = see-also
         jsonstr = {
             "@graph": [
                 {"type": "CreationInfo", "specVersion": "SPDX-3.0.1"},
-                {"type": "software_Package", "spdxId": "http://spdx.example.com/Package1"},
-                {"type": "software_Package", "spdxId": "http://spdx.example.com/Package2"},
+                {
+                    "type": "software_Package",
+                    "spdxId": "http://spdx.example.com/Package1",
+                },
+                {
+                    "type": "software_Package",
+                    "spdxId": "http://spdx.example.com/Package2",
+                },
             ]
         }
 
@@ -1278,9 +1299,7 @@ rel = see-also
     def test_spdx30_load_requires_graph_list(self):
         """SPDX 3.0 loader should reject documents without a graph list"""
         fmt = uSwidFormatSpdx()
-        data = {
-            "@graph": {"type": "software_Package"}
-        }
+        data = {"@graph": {"type": "software_Package"}}
         with self.assertRaises(NotSupportedError):
             fmt._load_spdx30(data)
 
@@ -1325,9 +1344,7 @@ rel = see-also
                     "originatedBy": "http://spdx.example.com/agents/person",
                     "creationInfo": "_:creationinfo",
                 },
-                {
-                    "type": "Element", "spdxId": "http://spdx.example.com/notpkg"
-                },
+                {"type": "Element", "spdxId": "http://spdx.example.com/notpkg"},
                 "not-a-dict",
             ]
         }
@@ -1426,6 +1443,125 @@ rel = see-also
         self.assertIsNotNone(
             merged.get_by_id("22222222-2222-2222-2222-222222222222:dupPkg")
         )
+
+    def test_uswid_source_guid(self):
+        """Unit tests for uSwidFormatUswid source GUID"""
+
+        component = uSwidComponent(
+            tag_id="foobarbaz", software_name="foo", software_version="1.2.3"
+        )
+        component.add_entity(
+            uSwidEntity(name="test", roles=[uSwidEntityRole.TAG_CREATOR])
+        )
+        container = uSwidContainer([component])
+        source_guid = "12345678-1234-5678-1234-567812345678"
+
+        # no GUID, so use the older header version
+        blob = uSwidFormatUswid().save(container)
+        self.assertEqual(blob[16], 2)
+        fmt = uSwidFormatUswid()
+        fmt.load(blob)
+        self.assertEqual(fmt.source_guids, [])
+
+        # GUID set, stored in the EFI_GUID layout
+        blob = uSwidFormatUswid(source_guids=[source_guid]).save(container)
+        self.assertEqual(blob[16], 5)
+        self.assertEqual(int.from_bytes(blob[17:19], "little"), 42)
+        self.assertEqual(
+            blob[26:42],
+            b"\x78\x56\x34\x12\x34\x12\x78\x56\x12\x34\x56\x78\x12\x34\x56\x78",
+        )
+        fmt = uSwidFormatUswid()
+        container2 = fmt.load(blob)
+        self.assertEqual(fmt.source_guids, [source_guid])
+        self.assertEqual(fmt.format, uSwidPayloadFormat.COSWID)
+        self.assertEqual(container2[0].tag_id, "foobarbaz")
+
+        # GUID set with LZMA compression
+        fmt = uSwidFormatUswid(
+            compression=uSwidPayloadCompression.LZMA,
+            source_guids=[source_guid],
+        )
+        blob = fmt.save(container)
+        fmt = uSwidFormatUswid()
+        container2 = fmt.load(blob)
+        self.assertEqual(fmt.source_guids, [source_guid])
+        self.assertEqual(fmt.compression, uSwidPayloadCompression.LZMA)
+        self.assertEqual(fmt.format, uSwidPayloadFormat.COSWID)
+        self.assertEqual(container2[0].tag_id, "foobarbaz")
+
+        # the CLI keeps the loaded GUID unless overridden
+        with tempfile.TemporaryDirectory(prefix="uswid-test-source-guid-") as tmp_path:
+            with open(os.path.join(tmp_path, "in.uswid"), "wb") as f:
+                f.write(uSwidFormatUswid(source_guids=[source_guid]).save(container))
+            for args, expected in [
+                ([], [source_guid]),
+                (
+                    ["--source-guid", "87654321-4321-8765-4321-876543218765"],
+                    ["87654321-4321-8765-4321-876543218765"],
+                ),
+            ]:
+                subprocess.run(
+                    [
+                        sys.executable,
+                        "-m",
+                        "uswid.cli",
+                        "--load",
+                        os.path.join(tmp_path, "in.uswid"),
+                        "--save",
+                        os.path.join(tmp_path, "out.uswid"),
+                    ]
+                    + args,
+                    check=True,
+                    capture_output=True,
+                )
+                fmt = uSwidFormatUswid()
+                with open(os.path.join(tmp_path, "out.uswid"), "rb") as f:
+                    fmt.load(f.read())
+                self.assertEqual(fmt.source_guids, expected)
+
+            # every section is considered, not just the last one loaded
+            other_guid = "87654321-4321-8765-4321-876543218765"
+            blob_guid = uSwidFormatUswid(source_guids=[source_guid]).save(container)
+            blob_other = uSwidFormatUswid(source_guids=[other_guid]).save(container)
+            blob_none = uSwidFormatUswid().save(container)
+            for blobs, guids, expected in [
+                ([blob_guid, blob_none], [source_guid], [source_guid]),
+                ([blob_guid, blob_guid], [source_guid], [source_guid]),
+                ([blob_guid, blob_other], [source_guid, other_guid], []),
+            ]:
+                fmt = uSwidFormatUswid()
+                fmt.load(b"".join(blobs))
+                self.assertEqual(fmt.source_guids, guids)
+                with open(os.path.join(tmp_path, "in.uswid"), "wb") as f:
+                    f.write(b"".join(blobs))
+                subprocess.run(
+                    [
+                        sys.executable,
+                        "-m",
+                        "uswid.cli",
+                        "--load",
+                        os.path.join(tmp_path, "in.uswid"),
+                        "--save",
+                        os.path.join(tmp_path, "out.uswid"),
+                    ],
+                    check=True,
+                    capture_output=True,
+                )
+                fmt = uSwidFormatUswid()
+                with open(os.path.join(tmp_path, "out.uswid"), "rb") as f:
+                    fmt.load(f.read())
+                self.assertEqual(fmt.source_guids, expected)
+
+        # invalid GUID
+        with self.assertRaises(NotSupportedError):
+            uSwidFormatUswid(source_guids=["not-a-guid"]).save(container)
+
+        # only one source GUID can be written
+        with self.assertRaises(NotSupportedError):
+            uSwidFormatUswid(
+                source_guids=[source_guid, "87654321-4321-8765-4321-876543218765"]
+            ).save(container)
 
 
 if __name__ == "__main__":

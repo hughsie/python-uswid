@@ -22,7 +22,7 @@ uSWID supports importing SBOM metadata from a few additional file formats:
 - `pkgconfig` -- `.pc` files that are shipped with most open source libraries
 - [PE binaries](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format) -- coSWID metadata can be inserted in a `.sbom` section at link time
 - [FIT images](https://fitspec.osfw.foundation/) -- using the `SBOM` section that contains a uSWID blob.
-- unspecified firmware files -- using a 24 byte header to locate the coSWID CBOR SBOM entry
+- unspecified firmware files -- using a small header to locate the coSWID CBOR SBOM entry
 
 There are three elements of an SBOM that uswid supports. These are:
 
@@ -49,11 +49,11 @@ There are many places a firmware could embed an SBOM, and we do not always know 
 With this vendor proprietary image the SBOM tool does not know *where* the SBOM payload data starts in the blob, the SBOM format, or *how many* SBOM components there might be.
 If we include a small header with a 16 byte *magic* identifier then we can search the image to discover the offsets to read the correct SBOM payload.
 
-The 25 byte uSWID header in full:
+The uSWID header in full, which is 42 bytes for version 5:
 
     uint8_t[16]   magic, "\x53\x42\x4F\x4D\xD6\xBA\x2E\xAC\xA3\xE6\x7A\x52\xAA\xEE\x3B\xAF"
-    uint8_t       header version, typically 0x04
-    uint16_t      little-endian header length, typically 0x1A
+    uint8_t       header version, e.g. 0x05
+    uint16_t      little-endian header length, e.g. 0x2A for version 5
     uint32_t      little-endian payload length
     uint8_t       flags
                     0x00: no flags set
@@ -66,6 +66,13 @@ The 25 byte uSWID header in full:
                     0x00: coSWID
                     0x01: CycloneDX
                     0x02: SPDX
+    uint8_t[16]   source GUID, identifying the firmware component or source,
+                    e.g. the ESRT GUID, stored in the UEFI EFI_GUID layout where
+                    Data1, Data2 and Data3 are little-endian and Data4 is as-is
+                    An all-zero GUID means no source GUID is set
+
+The writer uses the oldest header version that supports the features used, so the
+header is only version 5 when a source GUID is set, e.g. using `--source-guid`.
 
 The uSWID header is automatically added when the file extension is `.uswid`, e.g.
 
@@ -75,6 +82,7 @@ The uSWID header is automatically added when the file extension is `.uswid`, e.g
 
 | Version | Changes                                             |
 |---------|-----------------------------------------------------|
+| 5       | Added source GUID, e.g. to match the ESRT entry     |
 | 4       | Added payload format and CycloneDX and SPDX support |
 | 3       | Added payload compression and LZMA support          |
 | 2       | Added flags to header, which included Zlib support  |

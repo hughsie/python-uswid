@@ -7,9 +7,10 @@
 #
 # pylint: disable=too-few-public-methods,protected-access
 
-from typing import Optional, Callable
+from typing import Optional, Callable, List
 
 import struct
+import uuid
 import zlib
 import lzma
 
@@ -36,6 +37,7 @@ class uSwidFormatUswid(uSwidFormatBase):
         compress: bool = False,
         compression: uSwidPayloadCompression = uSwidPayloadCompression.NONE,
         fmt: uSwidPayloadFormat = uSwidPayloadFormat.COSWID,
+        source_guids: Optional[List[str]] = None,
     ) -> None:
         """Initializes uSwidFormatUswid"""
         uSwidFormatBase.__init__(self, "uSWID")
@@ -43,6 +45,7 @@ class uSwidFormatUswid(uSwidFormatBase):
         if self.compression == uSwidPayloadCompression.NONE and compress:
             self.compression = uSwidPayloadCompression.ZLIB
         self.format: uSwidPayloadFormat = fmt
+        self.source_guids: List[str] = source_guids if source_guids else []
 
     @property
     def compress(self) -> bool:
@@ -55,6 +58,7 @@ class uSwidFormatUswid(uSwidFormatBase):
         # find magic GUIDs marking external uSWID sections
         offset: int = 0
         cnt: int = 0
+        self.source_guids = []
         while 1:
             offset = blob.find(USWID_HEADER_MAGIC, offset)
             if offset == -1:
@@ -92,6 +96,33 @@ class uSwidFormatUswid(uSwidFormatBase):
             flags |= uSwidHeaderFlags.COMPRESSED
         else:
             payload = blob
+
+        # v5 added the source GUID, stored in the UEFI EFI_GUID mixed-endian layout
+        if len(self.source_guids) > 1:
+            raise NotSupportedError(
+                f"only one source GUID is supported, got {', '.join(self.source_guids)}"
+            )
+        if self.source_guids:
+            try:
+                source_guid = uuid.UUID(self.source_guids[0])
+            except ValueError as e:
+                raise NotSupportedError(
+                    f"invalid source GUID {self.source_guids[0]}: {e}"
+                ) from e
+            return (
+                struct.pack(
+                    "<16sBHIBBB16s",
+                    USWID_HEADER_MAGIC,
+                    5,  # version
+                    42,  # hdrsz
+                    len(payload),
+                    flags,
+                    self.compression,
+                    self.format,
+                    source_guid.bytes_le,
+                )
+                + payload
+            )
 
         # v4 added support for non-coSWID data
         if self.format != uSwidPayloadFormat.COSWID:
@@ -150,7 +181,20 @@ class uSwidFormatUswid(uSwidFormatBase):
 
         # load flags and possibly decompress payload
         offset += struct.calcsize(_USWID_HEADER_FMT)
-        if hdrver >= 4:
+        if hdrver >= 5:
+            (
+                flags,
+                self.compression,
+                self.format,
+                source_guid,
+            ) = struct.unpack_from("<BBB16s", blob, len(USWID_HEADER_MAGIC) + offset)
+            if source_guid != bytes(16):
+                guid = str(uuid.UUID(bytes_le=source_guid))
+                if guid not in self.source_guids:
+                    self.source_guids.append(guid)
+                if self.verbose:
+                    print(f"Found source GUID: {guid}")
+        elif hdrver >= 4:
             (
                 flags,
                 self.compression,

@@ -9,12 +9,13 @@
 
 from collections import defaultdict
 from datetime import datetime
-from typing import Optional, List, Dict, Any
+from typing import Optional, List, Dict, Any, Set
 import argparse
 import socket
 import json
 import os
 import sys
+import uuid
 
 from importlib import metadata as importlib_metadata
 from importlib.metadata import PackageNotFoundError
@@ -49,6 +50,14 @@ from uswid.format_inf import uSwidFormatInf
 from uswid.vcs import uSwidVcs
 from uswid.vex_document import uSwidVexDocument
 from uswid.container_utils import container_generate, container_roundtrip
+
+
+def _source_guid(value: str) -> str:
+    try:
+        guid = uuid.UUID(value)
+    except ValueError as e:
+        raise argparse.ArgumentTypeError(f"invalid source GUID {value}: {e}") from e
+    return str(guid)
 
 
 def _detect_format(filepath: str) -> Optional[Any]:
@@ -258,6 +267,13 @@ def main():
         help="Format for uSWID container",
     )
     parser.add_argument(
+        "--source-guid",
+        dest="source_guid",
+        type=_source_guid,
+        default=None,
+        help="Source GUID for uSWID container, e.g. the ESRT GUID",
+    )
+    parser.add_argument(
         "--generate",
         dest="generate",
         default=False,
@@ -394,6 +410,7 @@ def main():
         container_generate(container)
 
     # collect data here
+    loaded_source_guids: Set[str] = set()
     for filepath in load_filepaths:
         try:
             if filepath.endswith(".vex"):
@@ -423,6 +440,8 @@ def main():
                     _container_merge_from_filepath(
                         container, base, filepath, fixup=args.fixup
                     )
+                    if isinstance(base, uSwidFormatUswid):
+                        loaded_source_guids.update(base.source_guids)
         except FileNotFoundError:
             print(f"{filepath} does not exist")
             sys.exit(1)
@@ -541,6 +560,10 @@ def main():
             if isinstance(base, uSwidFormatUswid):
                 base.compression = args.compression
                 base.format = args.format
+                if args.source_guid:
+                    base.source_guids = [args.source_guid]
+                elif len(loaded_source_guids) == 1:
+                    base.source_guids = list(loaded_source_guids)
             if isinstance(base, uSwidFormatPe):
                 base.filepath = filepath
                 base.objcopy = args.objcopy
