@@ -215,7 +215,7 @@ class uSwidFormatIni(uSwidFormatBase):
             else:
                 print(f"unknown key {key} found in ini file!")
         if not link.href:
-            raise NotSupportedError("all entities MUST have a href")
+            raise NotSupportedError("all links MUST have a href")
 
     def _load_payload(
         self,
