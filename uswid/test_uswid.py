@@ -1942,6 +1942,16 @@ rel = see-also
         container.depsolve()
         self.assertEqual(component_bar.links[0].component, component_foo)
 
+    def test_purl_multiple_namespace_segments(self):
+        """purls can have multiple namespace segments"""
+        purl = uSwidPurl("pkg:golang/google.golang.org/genproto/googleapis/api@1.0")
+        self.assertEqual(purl.protocol, "golang")
+        self.assertEqual(purl.namespace, "google.golang.org/genproto/googleapis")
+        self.assertEqual(purl.name, "api")
+        self.assertEqual(
+            str(purl), "pkg:golang/google.golang.org/genproto/googleapis/api@1.0"
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
