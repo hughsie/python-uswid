@@ -8,6 +8,7 @@
 # pylint: disable=too-few-public-methods,protected-access
 
 from typing import List, Optional, Generator, Dict
+import uuid
 
 from .component import uSwidComponent
 from .errors import NotSupportedError
@@ -37,13 +38,26 @@ class uSwidContainer:
     def __getitem__(self, item):
         return self._components[item]
 
-    def depsolve(self) -> None:
-        """Sets Link.component using internally-resolvable SWID entries"""
+    def get_components_by_link_id(self) -> Dict[str, uSwidComponent]:
+        """Returns components by the IDs that SWID and purl links can use"""
 
         data: Dict[str, uSwidComponent] = {}
         for component in self._components:
             if component.tag_id:
                 data[component.tag_id] = component
+
+        # a link to swid:foo uses a UUID generated from the name
+        for component in self._components:
+            if component.tag_id:
+                data.setdefault(
+                    str(uuid.uuid5(uuid.NAMESPACE_DNS, component.tag_id)), component
+                )
+        return data
+
+    def depsolve(self) -> None:
+        """Sets Link.component using internally-resolvable SWID entries"""
+
+        data = self.get_components_by_link_id()
         for component in self._components:
             for link in component.links:
                 if link.href:

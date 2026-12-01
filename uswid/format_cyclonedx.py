@@ -414,6 +414,7 @@ class uSwidFormatCycloneDX(uSwidFormatBase):
         components: List[Dict[str, Any]] = []
         dependencies: List[Dict[str, str]] = []
         annotations: List[Dict[str, Any]] = []
+        components_by_link_id = container.get_components_by_link_id()
         for component in container:
             # annotations need a reference to the component
             bom_ref = component.tag_id
@@ -448,12 +449,14 @@ class uSwidFormatCycloneDX(uSwidFormatBase):
                     )
                 if link.rel in [uSwidLinkRel.COMPONENT] and link.href:
                     # use the same ID as the bom-ref of the target component
-                    if link.component and link.component.tag_id:
-                        depends_on = link.component.tag_id
-                    elif link.href.startswith("swid:"):
-                        depends_on = link.href[5:]
+                    link_id = link.href
+                    if link_id.startswith("swid:"):
+                        link_id = link_id[5:]
+                    component_tgt = link.component or components_by_link_id.get(link_id)
+                    if component_tgt and component_tgt.tag_id:
+                        depends_on = component_tgt.tag_id
                     else:
-                        depends_on = link.href
+                        depends_on = link_id
                     dependencies.append(
                         {"ref": component.tag_id, "dependsOn": depends_on}
                     )
