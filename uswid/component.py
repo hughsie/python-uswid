@@ -54,8 +54,8 @@ def _fix_appstream_id(appstream_id: str) -> Optional[str]:
             appstream_id = appstream_id[4:]
 
         # make reverse DNS-style
-        dns_prefix: str = appstream_id.split(".")[0]
-        if dns_prefix in ["com", "org", "tw", "uk", "eu"]:
+        dns_suffix: str = appstream_id.split(".")[-1]
+        if dns_suffix in ["com", "org", "tw", "uk", "eu"]:
             appstream_id = ".".join(reversed(appstream_id.split(".")))
 
     return appstream_id

@@ -31,7 +31,7 @@ from .errors import NotSupportedError
 from .link import uSwidLink, uSwidLinkRel
 from .entity import uSwidEntity, uSwidEntityRole
 from .enums import uSwidVersionScheme, uSwidPayloadCompression, uSwidPayloadFormat
-from .component import uSwidComponent, uSwidComponentType
+from .component import uSwidComponent, uSwidComponentType, _fix_appstream_id
 from .hash import uSwidHash, uSwidHashAlg
 from .payload import uSwidPayload
 from .evidence import uSwidEvidence
@@ -1959,6 +1959,11 @@ rel = see-also
             repr(uSwidProblem("all", "foo", since="0.4.7")),
             'uSwidProblem(kind=all, description="foo", since="0.4.7")',
         )
+
+    def test_fix_appstream_id(self):
+        """AppStream IDs are suggested as reverse-DNS names"""
+        self.assertEqual(_fix_appstream_id("https://www.intel.com"), "com.intel")
+        self.assertEqual(_fix_appstream_id("https://example.org/foo"), "org.example")
 
 
 if __name__ == "__main__":
