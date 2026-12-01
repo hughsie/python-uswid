@@ -1729,6 +1729,14 @@ rel = see-also
         )[0]
         self.assertEqual(component.summary, "Foo: a library")
 
+    def test_pkgconfig_load_path(self):
+        """pkg-config files use the filename as the tag ID"""
+        component = uSwidFormatPkgconfig().load(
+            b"Name: foo\nVersion: 1.2.3\n", path="/usr/lib64/pkgconfig/libfoo.pc"
+        )[0]
+        self.assertEqual(component.tag_id, "libfoo")
+        self.assertEqual(component.type, uSwidComponentType.LIBRARY)
+
 
 if __name__ == "__main__":
     unittest.main()
