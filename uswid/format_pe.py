@@ -142,9 +142,8 @@ class uSwidFormatPe(uSwidFormatBase):
                 "PE files have to have an linker-defined .sbom section"
             )
         container = uSwidFormatCoswid().load(sect.get_data())
-        if self.filepath:
-            for component in container:
-                component.add_source_filename(self.filepath)
+        for component in container:
+            component.add_source_filename(self.filepath or path)
         return container
 
     def save(self, container: uSwidContainer) -> bytes:
