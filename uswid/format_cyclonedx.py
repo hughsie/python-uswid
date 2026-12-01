@@ -446,9 +446,16 @@ class uSwidFormatCycloneDX(uSwidFormatBase):
                     dependencies.append(
                         {"ref": component.tag_id, "dependsOn": "compiler"}
                     )
-                if link.rel in [uSwidLinkRel.COMPONENT]:
+                if link.rel in [uSwidLinkRel.COMPONENT] and link.href:
+                    # use the same ID as the bom-ref of the target component
+                    if link.component and link.component.tag_id:
+                        depends_on = link.component.tag_id
+                    elif link.href.startswith("swid:"):
+                        depends_on = link.href[5:]
+                    else:
+                        depends_on = link.href
                     dependencies.append(
-                        {"ref": component.tag_id, "dependsOn": link.href}
+                        {"ref": component.tag_id, "dependsOn": depends_on}
                     )
 
         # optional
