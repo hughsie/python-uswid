@@ -24,6 +24,7 @@ from .purl import uSwidPurl
 
 def _convert_hash_alg_id(alg_id: uSwidHashAlg) -> str:
     return {
+        uSwidHashAlg.SHA1: "SHA1",
         uSwidHashAlg.SHA256: "SHA256",
         uSwidHashAlg.SHA384: "SHA384",
         uSwidHashAlg.SHA512: "SHA512",
