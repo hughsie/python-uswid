@@ -2004,6 +2004,21 @@ rel = see-also
             container_roundtrip(uSwidContainer([component2]))
         self.assertNotIn("uSwidComponent.type", f.getvalue())
 
+    def test_inf_load_license_whitespace(self):
+        """INF license IDs have trailing whitespace removed"""
+        fmt = uSwidFormatInf()
+        fmt.load(
+            b"## @file\n"
+            b"#  Foo\n"
+            b"#  SPDX-License-Identifier: BSD-2-Clause-Patent  \n"
+            b"##\n"
+            b"[Defines]\n"
+            b"  BASE_NAME = Foo\n"
+            b"  VERSION_STRING = 1.0\n",
+            path="Foo.inf",
+        )
+        self.assertEqual(fmt._spdx_ids, ["BSD-2-Clause-Patent"])
+
 
 if __name__ == "__main__":
     unittest.main()
