@@ -158,7 +158,7 @@ class uSwidFormatCycloneDX(uSwidFormatBase):
                 component.software_name = data["swid"].get("name")
             if not component.software_version:
                 component.software_version = data["swid"].get("version")
-            component.tag_version = data["swid"].get("tagVersion")
+            component.tag_version = data["swid"].get("tagVersion") or 0
         if not component.tag_id:
             component.tag_id = str(uuid.uuid4())
         for eref_data in data.get("externalReferences", []):
@@ -288,7 +288,7 @@ class uSwidFormatCycloneDX(uSwidFormatBase):
             if not component.tag_version:
                 try:
                     component.tag_version = int(root["version"])
-                except AttributeError:
+                except (KeyError, ValueError, TypeError):
                     pass
             if component.tag_id and not container.get_by_id(component.tag_id):
                 container.append(component)
@@ -306,7 +306,7 @@ class uSwidFormatCycloneDX(uSwidFormatBase):
             if not component.tag_version:
                 try:
                     component.tag_version = int(root["version"])
-                except AttributeError:
+                except (KeyError, ValueError, TypeError):
                     pass
             if component.tag_id and container.get_by_id(component.tag_id):
                 continue

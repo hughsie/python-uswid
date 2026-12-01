@@ -1600,6 +1600,22 @@ rel = see-also
         self.assertEqual(container[0].tag_id, "my-tag")
         self.assertTrue(container[1].tag_id)
 
+    def test_cyclonedx_load_no_version(self):
+        """CycloneDX documents without the optional version can be loaded"""
+        root: Any = {
+            "bomFormat": "CycloneDX",
+            "components": [{"bom-ref": "foo", "name": "a", "version": "1.0"}],
+        }
+        container = uSwidFormatCycloneDX().load(json.dumps(root).encode())
+        self.assertEqual(container[0].tag_id, "foo")
+        uSwidFormatCycloneDX().save(container)
+
+        # a swid entry without a tagVersion
+        root["components"][0]["swid"] = {"tagId": "foo"}
+        container = uSwidFormatCycloneDX().load(json.dumps(root).encode())
+        self.assertEqual(container[0].tag_version, 0)
+        uSwidFormatCycloneDX().save(container)
+
 
 if __name__ == "__main__":
     unittest.main()
