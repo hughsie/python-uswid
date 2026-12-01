@@ -6,7 +6,7 @@
 #
 # SPDX-License-Identifier: BSD-2-Clause-Patent
 #
-# pylint: disable=wrong-import-position,protected-access
+# pylint: disable=wrong-import-position,protected-access,too-many-lines
 
 import os
 import sys
@@ -1071,7 +1071,7 @@ rel = see-also
 
     def test_spdx_get_graph_nodes_by_type_graph_is_empty(self):
         """SPDX 3.0 graph helper should handle empty graph"""
-        data = {"@graph": []}
+        data: dict[str, Any] = {"@graph": []}
         nodes = _get_graph_nodes_by_type(data, "CreationInfo")
         self.assertEqual(nodes, [])
 
@@ -1137,12 +1137,14 @@ rel = see-also
         """load() should route data to the right SPDX loader by detected version"""
 
         class _TestFormatSpdx(uSwidFormatSpdx):
+            _called: Optional[str] = None
+
             def _load_spdx23(self, data: dict[str, Any]) -> uSwidContainer:
-                self._called = "2.3"  # type: ignore[attr-defined]
+                self._called = "2.3"
                 return uSwidContainer([uSwidComponent(tag_id="from23")])
 
             def _load_spdx30(self, data: dict[str, Any]) -> uSwidContainer:
-                self._called = "3.0"  # type: ignore[attr-defined]
+                self._called = "3.0"
                 return uSwidContainer([uSwidComponent(tag_id="from30")])
 
         jsonstr = {
@@ -1165,19 +1167,21 @@ rel = see-also
         fmt_23 = _TestFormatSpdx()
         container_23 = fmt_23.load(json.dumps(jsonstr).encode())
         self.assertEqual(fmt_23.version, "2.3")
-        self.assertEqual(fmt_23._called, "2.3")  # type: ignore[attr-defined]
+        self.assertEqual(fmt_23._called, "2.3")
         self.assertEqual(container_23[0].tag_id, "from23")
 
     def test_spdx_load_3_0(self):
         """load() should route data to the right SPDX loader by detected version"""
 
         class _TestFormatSpdx(uSwidFormatSpdx):
+            _called: Optional[str] = None
+
             def _load_spdx23(self, data: dict[str, Any]) -> uSwidContainer:
-                self._called = "2.3"  # type: ignore[attr-defined]
+                self._called = "2.3"
                 return uSwidContainer([uSwidComponent(tag_id="from23")])
 
             def _load_spdx30(self, data: dict[str, Any]) -> uSwidContainer:
-                self._called = "3.0"  # type: ignore[attr-defined]
+                self._called = "3.0"
                 return uSwidContainer([uSwidComponent(tag_id="from30")])
 
         jsonstr = {
@@ -1192,7 +1196,7 @@ rel = see-also
         fmt_30 = _TestFormatSpdx()
         container_30 = fmt_30.load(json.dumps(jsonstr).encode())
         self.assertEqual(fmt_30.version, "3.0")
-        self.assertEqual(fmt_30._called, "3.0")  # type: ignore[attr-defined]
+        self.assertEqual(fmt_30._called, "3.0")
         self.assertEqual(container_30[0].tag_id, "from30")
 
     def test_spdx30_load_single_node(self):
@@ -1406,8 +1410,8 @@ rel = see-also
         }
 
         fmt = uSwidFormatSpdx()
-        container_a = fmt.load(json.dumps(json_a))
-        container_b = fmt.load(json.dumps(json_b))
+        container_a = fmt.load(json.dumps(json_a).encode())
+        container_b = fmt.load(json.dumps(json_b).encode())
 
         # consolidate into one container to simulate merged SBOMs
         merged = uSwidContainer()

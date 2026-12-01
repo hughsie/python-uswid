@@ -39,7 +39,9 @@ def _normalize_spdx_namespace(namespace: Optional[str]) -> Optional[str]:
     return namespace
 
 
-def _namespaced_tag_id(spdx_id: Optional[str], namespace: Optional[str]) -> Optional[str]:
+def _namespaced_tag_id(
+    spdx_id: Optional[str], namespace: Optional[str]
+) -> Optional[str]:
     if not spdx_id:
         return None
     if spdx_id.startswith("SPDXRef-"):
@@ -49,7 +51,9 @@ def _namespaced_tag_id(spdx_id: Optional[str], namespace: Optional[str]) -> Opti
     return spdx_id
 
 
-def _get_graph_nodes_by_type(data: Dict[str, Any], node_type: str) -> Optional[List[Dict[str, Any]]]:
+def _get_graph_nodes_by_type(
+    data: Dict[str, Any], node_type: str
+) -> Optional[List[Dict[str, Any]]]:
     """Get all nodes of a given type from an SPDX 3.0 JSON-LD document."""
     if "@graph" not in data:
         return None
@@ -70,7 +74,7 @@ def _get_graph_nodes_by_type(data: Dict[str, Any], node_type: str) -> Optional[L
 def _detect_spdx_json_version(data: Dict[str, Any]) -> str:
     """Best-effort detection of SPDX JSON serialization version."""
     # SPDX 3.0
-    # Check CreationInfo node for specVersion field 
+    # Check CreationInfo node for specVersion field
     creation_info_node = _get_graph_nodes_by_type(data, "CreationInfo")
     if creation_info_node:
         spec_version = creation_info_node[0].get("specVersion")
@@ -332,7 +336,7 @@ class uSwidFormatSpdx(uSwidFormatBase):
             node_id = _spdx30_node_id(node)
             if node_id:
                 nodes_by_id[node_id] = node
-        
+
         # handle software_Package class type
         container = uSwidContainer()
         components_by_spdxid: Dict[str, uSwidComponent] = {}
@@ -346,7 +350,7 @@ class uSwidFormatSpdx(uSwidFormatBase):
                 if component.tag_id:
                     components_by_spdxid[component.tag_id] = component
         return container
-    
+
     def save(self, container: uSwidContainer) -> bytes:
         # header
         root: Dict[str, Any] = {}
