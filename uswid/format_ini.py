@@ -78,7 +78,7 @@ class uSwidFormatIni(uSwidFormatBase):
         return data
 
     def _save_payload(self, payload: uSwidPayload) -> Dict[str, Any]:
-        """Exports a uSwidLink INI section"""
+        """Exports a uSwidPayload INI section"""
 
         data: Dict[str, Any] = {}
         if payload.name:
@@ -90,7 +90,7 @@ class uSwidFormatIni(uSwidFormatBase):
         return data
 
     def _save_evidence(self, evidence: uSwidEvidence) -> Dict[str, Any]:
-        """Exports a uSwidLink INI section"""
+        """Exports a uSwidEvidence INI section"""
 
         data: Dict[str, Any] = {}
         if evidence.date:

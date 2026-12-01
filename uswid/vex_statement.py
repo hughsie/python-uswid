@@ -54,7 +54,7 @@ class uSwidVexStatementJustification(Enum):
 
     @classmethod
     def from_string(cls, status: str) -> "uSwidVexStatementJustification":
-        """Creates a uSwidVexStatementStatus from a string identifier"""
+        """Creates a uSwidVexStatementJustification from a string identifier"""
         return cls(
             {
                 "component_not_present": uSwidVexStatementJustification.COMPONENT_NOT_PRESENT,
@@ -70,10 +70,8 @@ class uSwidVexStatement:
     """Represents a VEX statement"""
 
     def __init__(self):
-
+        """Initializes uSwidVexStatement"""
         self._document: Optional[uSwidVexDocument] = None
-
-        """Initializes uSwidVexDocument"""
         self.vulnerability_name: Optional[str] = None
         """Vulnerability name, e.g. CVE-2022-40982"""
         self.status: Optional[uSwidVexStatementStatus] = None

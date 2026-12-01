@@ -73,7 +73,7 @@ class uSwidFormatGoswid(uSwidFormatBase):
         return node
 
     def _save_payload(self, payload: uSwidPayload) -> Dict[str, Any]:
-        """Exports a uSwidLink goSWID section"""
+        """Exports a uSwidPayload goSWID section"""
 
         node: Dict[str, Any] = {}
         if payload.name:
@@ -85,7 +85,7 @@ class uSwidFormatGoswid(uSwidFormatBase):
         return {"file": [node]}
 
     def _save_evidence(self, evidence: uSwidEvidence) -> Dict[str, Any]:
-        """Exports a uSwidLink goSWID section"""
+        """Exports a uSwidEvidence goSWID section"""
 
         node: Dict[str, str] = {}
         if evidence.date:

@@ -44,7 +44,7 @@ class uSwidEvidence:
         return list(self._hashes.values())
 
     def problems(self) -> List[uSwidProblem]:
-        """Checks the payload for common problems"""
+        """Checks the evidence for common problems"""
 
         problems: List[uSwidProblem] = []
         if not self.date:
