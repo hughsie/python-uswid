@@ -1819,6 +1819,70 @@ rel = see-also
             )
             self.assertTrue(os.path.exists(os.path.join(tmpdir, "out.cdx.json")))
 
+    def test_cli_fixup_swid_link(self):
+        """--fixup keeps component links that use the swid: prefix"""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            with open(os.path.join(tmpdir, "a.ini"), "w", encoding="utf-8") as f:
+                f.write(
+                    "[uSWID]\n"
+                    "tag-id = 11111111-1111-1111-1111-111111111111\n"
+                    "software-name = a\n"
+                    "software-version = 1.0\n"
+                    "[uSWID-Entity:TagCreator]\n"
+                    "name = Test\n"
+                    "[uSWID-Link]\n"
+                    "rel = component\n"
+                    "href = swid:22222222-2222-2222-2222-222222222222\n"
+                )
+            with open(os.path.join(tmpdir, "b.ini"), "w", encoding="utf-8") as f:
+                f.write(
+                    "[uSWID]\n"
+                    "tag-id = 22222222-2222-2222-2222-222222222222\n"
+                    "software-name = b\n"
+                    "software-version = 1.0\n"
+                    "[uSWID-Entity:TagCreator]\n"
+                    "name = Test\n"
+                )
+            subprocess.run(
+                [
+                    sys.executable,
+                    "-m",
+                    "uswid.cli",
+                    "--load",
+                    os.path.join(tmpdir, "a.ini"),
+                    os.path.join(tmpdir, "b.ini"),
+                    "--fixup",
+                    "--save",
+                    os.path.join(tmpdir, "out.cdx.json"),
+                ],
+                check=True,
+                capture_output=True,
+            )
+            with open(os.path.join(tmpdir, "out.cdx.json"), "rb") as f:
+                blob = f.read()
+            self.assertEqual(
+                json.loads(blob)["dependencies"],
+                [
+                    {
+                        "ref": "11111111-1111-1111-1111-111111111111",
+                        "dependsOn": "22222222-2222-2222-2222-222222222222",
+                    }
+                ],
+            )
+
+            # the dependency resolves when imported again
+            container = uSwidFormatCycloneDX().load(blob)
+            component = container.get_by_id("11111111-1111-1111-1111-111111111111")
+            assert component is not None
+            self.assertEqual(
+                [
+                    link.href
+                    for link in component.links
+                    if link.rel == uSwidLinkRel.COMPONENT
+                ],
+                ["22222222-2222-2222-2222-222222222222"],
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

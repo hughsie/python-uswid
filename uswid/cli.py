@@ -486,8 +486,10 @@ def main():
         fixup_dep_remove_strs: List[str] = []
         for component in container:
             for link in component.links:
-                if link.rel == uSwidLinkRel.COMPONENT and not container.get_by_id(
-                    link.href
+                if (
+                    link.rel == uSwidLinkRel.COMPONENT
+                    and link.href
+                    and not container.get_by_id(link.href.removeprefix("swid:"))
                 ):
                     if args.verbose:
                         fixup_dep_remove_strs.append(
