@@ -11,7 +11,7 @@ from typing import Dict, Any, Optional, List, Tuple, Union
 
 import io
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 from enum import IntEnum
 
 import cbor2
@@ -402,7 +402,7 @@ class uSwidFormatCoswid(uSwidFormatBase):
         """Imports a uSwidEvidence CoSWID section"""
         for key, value in data.items():
             if key == uSwidGlobalMap.DATE:
-                evidence.date = datetime.utcfromtimestamp(value)
+                evidence.date = datetime.fromtimestamp(value, tz=timezone.utc)
             if key == uSwidGlobalMap.DEVICE_ID:
                 evidence.device_id = value
         # measured hashes live inside a FILE entry (RFC 9393: hash-entry is a member
