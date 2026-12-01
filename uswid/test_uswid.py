@@ -1751,6 +1751,13 @@ rel = see-also
         component2 = uSwidFormatGoswid().load(blob)[0]
         self.assertEqual(component2.persistent_id, "com.example.foo")
 
+    def test_goswid_load_entity_no_role(self):
+        """goSWID entities without a role can be loaded"""
+        entity = uSwidEntity()
+        uSwidFormatGoswid()._load_entity(entity, {"entity-name": "foo"})
+        self.assertEqual(entity.name, "foo")
+        self.assertEqual(entity.roles, [])
+
 
 if __name__ == "__main__":
     unittest.main()

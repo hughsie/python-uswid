@@ -249,7 +249,7 @@ class uSwidFormatGoswid(uSwidFormatBase):
 
         entity.name = node.get("entity-name")
         entity.regid = node.get("reg-id")
-        roles = node.get("role")
+        roles = node.get("role") or []
         if roles and isinstance(roles, str):
             roles = [roles]  # type: ignore
         for role_str in roles:  # type: ignore
