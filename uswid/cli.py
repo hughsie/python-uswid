@@ -399,6 +399,8 @@ def main():
         save_filepaths.append(args.rawfile)
     if args.xmlfile:
         load_filepaths.append(args.xmlfile)
+    if args.inifile:
+        load_filepaths.append(args.inifile)
 
     # sanity check
     if not load_filepaths and not save_filepaths:

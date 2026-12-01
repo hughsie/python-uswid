@@ -1883,6 +1883,33 @@ rel = see-also
                 ["22222222-2222-2222-2222-222222222222"],
             )
 
+    def test_cli_inifile(self):
+        """The deprecated --inifile argument loads the file"""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            with open(os.path.join(tmpdir, "a.ini"), "w", encoding="utf-8") as f:
+                f.write(
+                    "[uSWID]\n"
+                    "tag-id = 11111111-1111-1111-1111-111111111111\n"
+                    "software-name = a\n"
+                    "software-version = 1.0\n"
+                )
+            subprocess.run(
+                [
+                    sys.executable,
+                    "-m",
+                    "uswid.cli",
+                    "--inifile",
+                    os.path.join(tmpdir, "a.ini"),
+                    "--save",
+                    os.path.join(tmpdir, "out.cdx.json"),
+                ],
+                check=True,
+                capture_output=True,
+            )
+            with open(os.path.join(tmpdir, "out.cdx.json"), encoding="utf-8") as f:
+                root = json.load(f)
+            self.assertEqual(root["components"][0]["name"], "a")
+
 
 if __name__ == "__main__":
     unittest.main()
