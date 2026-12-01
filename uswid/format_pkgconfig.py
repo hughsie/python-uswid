@@ -44,16 +44,19 @@ class uSwidFormatPkgconfig(uSwidFormatBase):
 
     def load(self, blob: bytes, path: Optional[str] = None) -> uSwidContainer:
         component = uSwidComponent()
-        self._load_component(component, blob)
+        self._load_component(component, blob, path=path)
         return uSwidContainer([component])
 
-    def _load_component(self, component: uSwidComponent, blob: bytes) -> None:
+    def _load_component(
+        self, component: uSwidComponent, blob: bytes, path: Optional[str] = None
+    ) -> None:
         """Imports a pkg-conifg file as overrides to the uSwidComponent data"""
 
         # filename base is the ID
-        if self.filepath:
+        filepath = self.filepath or path
+        if filepath:
             component.type = uSwidComponentType.LIBRARY
-            component.tag_id = os.path.basename(self.filepath)
+            component.tag_id = os.path.basename(filepath)
             if component.tag_id.endswith(".pc"):
                 component.tag_id = component.tag_id[:-3]
 
