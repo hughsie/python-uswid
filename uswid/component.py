@@ -340,6 +340,10 @@ class uSwidComponent:
             self.edition = component_new.edition
         if component_new.persistent_id:
             self.persistent_id = component_new.persistent_id
+        if component_new.cpe:
+            self.cpe = component_new.cpe
+        if component_new.activation_status:
+            self.activation_status = component_new.activation_status
         if component_new.lang:
             self.lang = component_new.lang
         for entity in component_new.entities:

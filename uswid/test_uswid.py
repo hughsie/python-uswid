@@ -1965,6 +1965,16 @@ rel = see-also
         self.assertEqual(_fix_appstream_id("https://www.intel.com"), "com.intel")
         self.assertEqual(_fix_appstream_id("https://example.org/foo"), "org.example")
 
+    def test_component_merge_cpe_activation_status(self):
+        """Merging copies the CPE and activation status"""
+        component = uSwidComponent(tag_id="foo")
+        component_new = uSwidComponent(tag_id="foo")
+        component_new.cpe = "cpe:2.3:a:example:foo:1.0:*:*:*:*:*:*:*"
+        component_new.activation_status = "DO NOT SHIP"
+        component.merge(component_new)
+        self.assertEqual(component.cpe, "cpe:2.3:a:example:foo:1.0:*:*:*:*:*:*:*")
+        self.assertEqual(component.activation_status, "DO NOT SHIP")
+
 
 if __name__ == "__main__":
     unittest.main()
