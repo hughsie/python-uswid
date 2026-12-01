@@ -104,7 +104,7 @@ class uSwidFormatInf(uSwidFormatBase):
             # has license?
             lineidx = line.find("SPDX-License-Identifier: ")
             if lineidx != -1:
-                self._add_license(line[lineidx + 25 :])
+                self._add_license(line[lineidx + 25 :].strip())
 
             # remove comments
             lineidx = line.find("#")
