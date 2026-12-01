@@ -205,12 +205,17 @@ class uSwidFormatUswid(uSwidFormatBase):
                 flags,
                 self.compression,
             ) = struct.unpack_from("<BB", blob, len(USWID_HEADER_MAGIC) + offset)
+            self.format = uSwidPayloadFormat.COSWID
         elif hdrver == 2:
             (flags,) = struct.unpack_from("<B", blob, len(USWID_HEADER_MAGIC) + offset)
             if flags & uSwidHeaderFlags.COMPRESSED:
                 self.compression = uSwidPayloadCompression.ZLIB
             else:
                 self.compression = uSwidPayloadCompression.NONE
+            self.format = uSwidPayloadFormat.COSWID
+        else:
+            self.compression = uSwidPayloadCompression.NONE
+            self.format = uSwidPayloadFormat.COSWID
 
         # decompress
         if self.compression == uSwidPayloadCompression.NONE:
