@@ -167,9 +167,13 @@ class uSwidFormatPe(uSwidFormatBase):
             )
 
         # can we squeeze the new uSWID blob into the existing space
+        if len(blob) > sect.SizeOfRawData:
+            raise NotSupportedError(
+                f"SBOM of {len(blob)} bytes does not fit in .sbom section "
+                f"of {sect.SizeOfRawData} bytes"
+            )
         sect.Misc = len(blob)
-        if len(blob) <= sect.SizeOfRawData:
-            pe.set_bytes_at_offset(sect.PointerToRawData, blob)
+        pe.set_bytes_at_offset(sect.PointerToRawData, blob)
 
         # save
         return pe.write()
