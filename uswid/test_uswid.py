@@ -1910,6 +1910,12 @@ rel = see-also
                 root = json.load(f)
             self.assertEqual(root["components"][0]["name"], "a")
 
+    def test_vcs_bare_filename(self):
+        """VCS queries for a bare filename use the current directory"""
+        vcs = uSwidVcs(filepath="README.md")
+        self.assertEqual(vcs.dirpath, os.getcwd())
+        self.assertEqual(vcs.filepath, os.path.join(os.getcwd(), "README.md"))
+
 
 if __name__ == "__main__":
     unittest.main()

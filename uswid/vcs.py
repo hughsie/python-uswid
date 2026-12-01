@@ -68,7 +68,7 @@ class uSwidVcs:
 
     def __init__(self, filepath: str, dirpath: Optional[str] = None) -> None:
         """Initializes the VCS object"""
-        self.filepath: str = filepath
+        self.filepath: str = os.path.abspath(filepath)
         self.dirpath: str = dirpath if dirpath else os.path.dirname(self.filepath)
 
     def get_tag(self) -> str:
