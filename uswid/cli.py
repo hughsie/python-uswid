@@ -455,15 +455,15 @@ def main():
         fixup_strs: List[str] = []
 
         # order by length
-        components = list(container)
-        components.sort(key=lambda s: -len(s.source_dir))
+        components = [component for component in container if component.source_dir]
+        components.sort(key=lambda s: -len(s.source_dir or ""))
         for component in components:
             if component.get_link_by_rel(uSwidLinkRel.COMPONENT):
                 continue
             for component2 in components:
                 if component.source_dir == component2.source_dir:
                     continue
-                if component.source_dir.find(component2.source_dir) != -1:
+                if component.source_dir.startswith(component2.source_dir + os.sep):
                     fixup_strs.append(f"{component2.tag_id} → {component.tag_id}")
                     component2.add_link(
                         uSwidLink(

@@ -1801,6 +1801,24 @@ rel = see-also
         self.assertIn("CoSWID: 100%", f.getvalue())
         self.assertNotIn("uSwidEvidence.date", f.getvalue())
 
+    def test_cli_fixup_no_source_dir(self):
+        """--fixup works for components with no source directory"""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            subprocess.run(
+                [
+                    sys.executable,
+                    "-m",
+                    "uswid.cli",
+                    "--generate",
+                    "--fixup",
+                    "--save",
+                    os.path.join(tmpdir, "out.cdx.json"),
+                ],
+                check=True,
+                capture_output=True,
+            )
+            self.assertTrue(os.path.exists(os.path.join(tmpdir, "out.cdx.json")))
+
 
 if __name__ == "__main__":
     unittest.main()
