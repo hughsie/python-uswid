@@ -75,7 +75,7 @@ class uSwidFormatSwid(uSwidFormatBase):
             node.set("rel", str(link.rel))
 
     def _save_payload(self, payload: uSwidPayload, root: ET.Element) -> None:
-        """Exports a uSwidHash SWID section"""
+        """Exports a uSwidPayload SWID section"""
         node = ET.SubElement(
             root,
             "File",

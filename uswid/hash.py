@@ -38,7 +38,7 @@ class uSwidHashAlg(IntEnum):
 
 
 class uSwidHash:
-    """Represents a SWID link"""
+    """Represents a SWID hash"""
 
     def __init__(
         self,
@@ -53,7 +53,7 @@ class uSwidHash:
 
     @property
     def alg_id_for_display(self) -> Optional[str]:
-        """Returns the value"""
+        """Returns the algorithm ID as a display string"""
         if not self.alg_id:
             return None
         return {
