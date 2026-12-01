@@ -291,6 +291,7 @@ class uSwidFormatGoswid(uSwidFormatBase):
                 ("product", "product"),
                 ("edition", "edition"),
                 ("colloquial-version", "colloquial_version"),
+                ("persistent-id", "persistent_id"),
             ]:
                 if attr_name in meta:
                     setattr(component, attrib_name, meta[attr_name])

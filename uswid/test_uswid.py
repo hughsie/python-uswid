@@ -47,6 +47,7 @@ from .format_spdx import (
 )
 from .format_inf import uSwidFormatInf
 from .format_uswid import uSwidFormatUswid
+from .format_goswid import uSwidFormatGoswid
 from .format_pkgconfig import uSwidFormatPkgconfig
 from .vcs import uSwidVcs
 
@@ -1736,6 +1737,19 @@ rel = see-also
         )[0]
         self.assertEqual(component.tag_id, "libfoo")
         self.assertEqual(component.type, uSwidComponentType.LIBRARY)
+
+    def test_goswid_persistent_id_roundtrip(self):
+        """goSWID persistent IDs are saved and loaded"""
+        component = uSwidComponent(
+            tag_id="foo", software_name="foo", software_version="1.2.3"
+        )
+        component.persistent_id = "com.example.foo"
+        component.add_entity(
+            uSwidEntity(name="test", roles=[uSwidEntityRole.TAG_CREATOR])
+        )
+        blob = uSwidFormatGoswid().save(uSwidContainer([component]))
+        component2 = uSwidFormatGoswid().load(blob)[0]
+        self.assertEqual(component2.persistent_id, "com.example.foo")
 
 
 if __name__ == "__main__":
