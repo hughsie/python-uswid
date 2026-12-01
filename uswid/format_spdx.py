@@ -403,8 +403,8 @@ class uSwidFormatSpdx(uSwidFormatBase):
         # attrs
         root["SPDXID"] = f"SPDXRef-{component.tag_id}"
         root["downloadLocation"] = "NOASSERTION"
-        if component.product:
-            root["name"] = component.product
+        if component.software_name or component.product:
+            root["name"] = component.software_name or component.product
         if component.summary:
             root["summary"] = component.summary
         if component.software_version:
