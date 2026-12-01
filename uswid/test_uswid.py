@@ -1563,6 +1563,16 @@ rel = see-also
                 source_guids=[source_guid, "87654321-4321-8765-4321-876543218765"]
             ).save(container)
 
+    def test_coswid_load_entity_invalid_role(self):
+        """Unknown coSWID entity roles are ignored"""
+        entity = uSwidEntity()
+        uSwidFormatCoswid()._load_entity(
+            entity,
+            {uSwidGlobalMap.ENTITY_NAME: "foo", uSwidGlobalMap.ROLE: [1, 99]},
+        )
+        self.assertEqual(entity.name, "foo")
+        self.assertEqual(entity.roles, [uSwidEntityRole.TAG_CREATOR])
+
 
 if __name__ == "__main__":
     unittest.main()
