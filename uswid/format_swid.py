@@ -137,8 +137,9 @@ class uSwidFormatSwid(uSwidFormatBase):
             "n8060": "http://csrc.nist.gov/ns/swid/2015-extensions/1.0",
         }
         root = ET.Element("SoftwareIdentity", nsmap=NSMAP)
-        if component.lang:
-            root.attrib["{http://www.w3.org/XML/1998/namespace}lang"] = component.lang
+        root.attrib["{http://www.w3.org/XML/1998/namespace}lang"] = (
+            component.lang or "en-US"
+        )
         if component.software_name:
             root.set("name", component.software_name)
         if component.tag_id:
@@ -170,37 +171,25 @@ class uSwidFormatSwid(uSwidFormatBase):
             for evidence in component.evidences:
                 self._save_evidence(evidence, root)
 
-        # optional metadata
-        if (
-            component.summary
-            or component.cpe
-            or component.type
-            or component.revision
-            or component.product
-            or component.edition
-            or component.colloquial_version
-            or component.persistent_id
-            or component.activation_status
-        ):
-            node = ET.SubElement(root, "Meta")
-            if component.summary:
-                node.set("summary", component.summary)
-            if component.revision:
-                node.set("revision", component.revision)
-            if component.product:
-                node.set("product", component.product)
-            if component.edition:
-                node.set("edition", component.edition)
-            if component.colloquial_version:
-                node.set("colloquialVersion", component.colloquial_version)
-            if component.persistent_id:
-                node.set("persistentId", component.persistent_id)
-            if component.activation_status:
-                node.set("activationStatus", component.activation_status)
-            if component.cpe:
-                node.set("cpe", component.cpe)
-            if component.type:
-                node.set("type", str(component.type))
+        # metadata, always required for the type
+        node = ET.SubElement(root, "Meta")
+        if component.summary:
+            node.set("summary", component.summary)
+        if component.revision:
+            node.set("revision", component.revision)
+        if component.product:
+            node.set("product", component.product)
+        if component.edition:
+            node.set("edition", component.edition)
+        if component.colloquial_version:
+            node.set("colloquialVersion", component.colloquial_version)
+        if component.persistent_id:
+            node.set("persistentId", component.persistent_id)
+        if component.activation_status:
+            node.set("activationStatus", component.activation_status)
+        if component.cpe:
+            node.set("cpe", component.cpe)
+        node.set("type", str(component.type or uSwidComponentType.FIRMWARE))
 
         # success
         return ET.tostring(

@@ -14,7 +14,7 @@ import string
 from datetime import datetime
 
 from .container import uSwidContainer
-from .component import uSwidComponent
+from .component import uSwidComponent, uSwidComponentType
 from .entity import uSwidEntity, uSwidEntityRole
 from .enums import uSwidVersionScheme
 
@@ -122,13 +122,20 @@ def container_roundtrip(container: uSwidContainer, verbose: bool = False) -> Non
             "activation_status",
             "cpe",
         ]:
-            if getattr(component, key) != getattr(component_new, key):
+            value = getattr(component, key)
+            value_new = getattr(component_new, key)
+
+            # an unset type is exported as firmware
+            if key == "type":
+                value = value or uSwidComponentType.FIRMWARE
+                value_new = value_new or uSwidComponentType.FIRMWARE
+            if value != value_new:
                 differences.append(
                     {
                         "class": "uSwidComponent",
                         "property": key,
-                        "old": getattr(component, key),
-                        "new": getattr(component_new, key),
+                        "old": value,
+                        "new": value_new,
                     }
                 )
 

@@ -491,8 +491,7 @@ class uSwidFormatCycloneDX(uSwidFormatBase):
         self, component: uSwidComponent, bom_ref: Optional[str] = None
     ) -> Dict[str, Any]:
         root: Dict[str, Any] = {}
-        if component.type:
-            root["type"] = str(component.type)
+        root["type"] = str(component.type or uSwidComponentType.FIRMWARE)
         if component.persistent_id:
             root["group"] = component.persistent_id
         if component.cpe:

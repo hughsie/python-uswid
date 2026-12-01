@@ -1975,6 +1975,35 @@ rel = see-also
         self.assertEqual(component.cpe, "cpe:2.3:a:example:foo:1.0:*:*:*:*:*:*:*")
         self.assertEqual(component.activation_status, "DO NOT SHIP")
 
+    def test_component_merge_type_lang(self):
+        """Merging does not reset the type and language to the defaults"""
+        component = uSwidComponent(tag_id="foo")
+        component.type = uSwidComponentType.APPLICATION
+        component.lang = "de-DE"
+        component.merge(uSwidComponent(tag_id="foo"))
+        self.assertEqual(component.type, uSwidComponentType.APPLICATION)
+        self.assertEqual(component.lang, "de-DE")
+
+        # the defaults are still used when exporting
+        component2 = uSwidComponent(tag_id="foo", software_version="1.2.3")
+        self.assertIsNone(component2.type)
+        self.assertIsNone(component2.lang)
+        root = json.loads(uSwidFormatCycloneDX().save(uSwidContainer([component2])))
+        self.assertEqual(root["components"][0]["type"], "firmware")
+
+        # coSWID omits the media for firmware, so load it as the default
+        component2.add_entity(
+            uSwidEntity(name="test", roles=[uSwidEntityRole.TAG_CREATOR])
+        )
+        blob = uSwidFormatCoswid().save(uSwidContainer([component2]))
+        component3 = uSwidFormatCoswid().load(blob)[0]
+        self.assertEqual(component3.type, uSwidComponentType.FIRMWARE)
+
+        # an unset type is not reported as a roundtrip failure
+        with contextlib.redirect_stdout(io.StringIO()) as f:
+            container_roundtrip(uSwidContainer([component2]))
+        self.assertNotIn("uSwidComponent.type", f.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()

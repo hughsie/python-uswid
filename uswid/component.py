@@ -105,8 +105,8 @@ class uSwidComponent:
         """One line summary"""
         self.product: Optional[str] = None
         """Product"""
-        self.type: uSwidComponentType = uSwidComponentType.FIRMWARE
-        """Type"""
+        self.type: Optional[uSwidComponentType] = None
+        """Type, where unset is exported as ``uSwidComponentType.FIRMWARE``"""
         self.colloquial_version: Optional[str] = None
         """Colloquial version, usually the source hash"""
         self.revision: Optional[str] = None
@@ -117,8 +117,8 @@ class uSwidComponent:
         """Persistent AppStream ID"""
         self.cpe: Optional[str] = None
         """Common Platform Enumeration tag"""
-        self.lang: Optional[str] = "en-US"
-        """Language code"""
+        self.lang: Optional[str] = None
+        """Language code, where unset is exported as ``en-US``"""
         self.generator = generator
         """Generator, normally ``uSWID``"""
         self.payloads: List[uSwidPayload] = []
