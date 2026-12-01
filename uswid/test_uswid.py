@@ -1705,6 +1705,22 @@ rel = see-also
         now = datetime.datetime.now(datetime.timezone.utc)
         self.assertLess(abs((now - created).total_seconds()), 60)
 
+    def test_spdx_save_name(self):
+        """SPDX package names roundtrip using the software name"""
+        component = uSwidComponent(
+            tag_id="foo", software_name="mylib", software_version="1.2.3"
+        )
+        component.product = "Acme Product"
+        blob = uSwidFormatSpdx().save(uSwidContainer([component]))
+        self.assertEqual(json.loads(blob)["packages"][0]["name"], "mylib")
+        self.assertEqual(uSwidFormatSpdx().load(blob)[0].software_name, "mylib")
+
+        # the product is used when there is no software name
+        component = uSwidComponent(tag_id="foo", software_version="1.2.3")
+        component.product = "Acme Product"
+        blob = uSwidFormatSpdx().save(uSwidContainer([component]))
+        self.assertEqual(json.loads(blob)["packages"][0]["name"], "Acme Product")
+
 
 if __name__ == "__main__":
     unittest.main()
