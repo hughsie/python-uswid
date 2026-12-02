@@ -328,21 +328,30 @@ class uSwidFormatCycloneDX(uSwidFormatBase):
 
         for dep in root.get("dependencies", []):
             component_ref = container.get_by_id(dep["ref"])
-            component_other = container.get_by_id(dep["dependsOn"])
             if not component_ref:
                 continue
-            if not component_other:
-                continue
-            if component_other.tag_id == "compiler":
-                component_ref.add_link(
-                    uSwidLink(
-                        rel=uSwidLinkRel.COMPILER, href=component_other.software_name
+
+            # this is an array, but older versions of uSWID saved a string
+            depends_on = dep.get("dependsOn", [])
+            if isinstance(depends_on, str):
+                depends_on = [depends_on]
+            for depends_on_ref in depends_on:
+                component_other = container.get_by_id(depends_on_ref)
+                if not component_other:
+                    continue
+                if component_other.tag_id == "compiler":
+                    component_ref.add_link(
+                        uSwidLink(
+                            rel=uSwidLinkRel.COMPILER,
+                            href=component_other.software_name,
+                        )
                     )
-                )
-            else:
-                component_ref.add_link(
-                    uSwidLink(rel=uSwidLinkRel.COMPONENT, href=component_other.tag_id)
-                )
+                else:
+                    component_ref.add_link(
+                        uSwidLink(
+                            rel=uSwidLinkRel.COMPONENT, href=component_other.tag_id
+                        )
+                    )
 
         for ann in root.get("annotations", []):
             date: Optional[datetime] = None
@@ -412,7 +421,7 @@ class uSwidFormatCycloneDX(uSwidFormatBase):
 
         # find components
         components: List[Dict[str, Any]] = []
-        dependencies: List[Dict[str, str]] = []
+        dependencies: Dict[Optional[str], List[str]] = {}
         annotations: List[Dict[str, Any]] = []
         components_by_link_id = container.get_components_by_link_id()
         for component in container:
@@ -444,9 +453,7 @@ class uSwidFormatCycloneDX(uSwidFormatBase):
                             uSwidComponent(tag_id="compiler", software_name=link.href)
                         )
                     )
-                    dependencies.append(
-                        {"ref": component.tag_id, "dependsOn": "compiler"}
-                    )
+                    dependencies.setdefault(component.tag_id, []).append("compiler")
                 if link.rel in [uSwidLinkRel.COMPONENT] and link.href:
                     # use the same ID as the bom-ref of the target component
                     link_id = link.href
@@ -457,15 +464,16 @@ class uSwidFormatCycloneDX(uSwidFormatBase):
                         depends_on = component_tgt.tag_id
                     else:
                         depends_on = link_id
-                    dependencies.append(
-                        {"ref": component.tag_id, "dependsOn": depends_on}
-                    )
+                    dependencies.setdefault(component.tag_id, []).append(depends_on)
 
         # optional
         if components:
             root["components"] = components
         if dependencies:
-            root["dependencies"] = dependencies
+            root["dependencies"] = [
+                {"ref": ref, "dependsOn": depends_on}
+                for ref, depends_on in dependencies.items()
+            ]
         if annotations:
             root["annotations"] = annotations
 
