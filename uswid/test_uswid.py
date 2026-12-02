@@ -292,11 +292,15 @@ class TestSwidEntity(unittest.TestCase):
   "dependencies": [
     {
       "ref": "pkg:github/tianocore/edk2@202411",
-      "dependsOn": "pkg:github/tianocore/edk2@202411#Shell"
+      "dependsOn": [
+        "pkg:github/tianocore/edk2@202411#Shell"
+      ]
     },
     {
       "ref": "pkg:github/tianocore/edk2@202411#Shell",
-      "dependsOn": "pkg:github/tianocore/edk2@202411#BaseLib"
+      "dependsOn": [
+        "pkg:github/tianocore/edk2@202411#BaseLib"
+      ]
     }
   ]
 }""".replace(
@@ -1623,6 +1627,26 @@ rel = see-also
         self.assertEqual(container[0].tag_version, 0)
         uSwidFormatCycloneDX().save(container)
 
+    def test_cyclonedx_dependencies(self):
+        """CycloneDX dependencies are saved as an array, and strings still load"""
+        component_foo = uSwidComponent(tag_id="foo", software_name="foo")
+        component_bar = uSwidComponent(tag_id="bar", software_name="bar")
+        component_baz = uSwidComponent(tag_id="baz", software_name="baz")
+        component_foo.add_link(uSwidLink(rel=uSwidLinkRel.COMPONENT, href="bar"))
+        component_foo.add_link(uSwidLink(rel=uSwidLinkRel.COMPONENT, href="baz"))
+        container = uSwidContainer([component_foo, component_bar, component_baz])
+        root = json.loads(uSwidFormatCycloneDX().save(container))
+        self.assertEqual(
+            root["dependencies"], [{"ref": "foo", "dependsOn": ["bar", "baz"]}]
+        )
+        component = uSwidFormatCycloneDX().load(json.dumps(root).encode())[0]
+        self.assertEqual([link.href for link in component.links], ["bar", "baz"])
+
+        # older versions of uSWID saved a string
+        root["dependencies"] = [{"ref": "foo", "dependsOn": "bar"}]
+        component = uSwidFormatCycloneDX().load(json.dumps(root).encode())[0]
+        self.assertEqual([link.href for link in component.links], ["bar"])
+
     def test_cyclonedx_evidence_roundtrip(self):
         """CycloneDX evidence is saved as root annotations and loaded back"""
         component = uSwidComponent(tag_id="foo", software_version="1.2.3")
@@ -1866,7 +1890,7 @@ rel = see-also
                 [
                     {
                         "ref": "11111111-1111-1111-1111-111111111111",
-                        "dependsOn": "22222222-2222-2222-2222-222222222222",
+                        "dependsOn": ["22222222-2222-2222-2222-222222222222"],
                     }
                 ],
             )
@@ -1939,7 +1963,7 @@ rel = see-also
         component_bar.add_link(uSwidLink(rel=uSwidLinkRel.COMPONENT, href="swid:foo"))
         container = uSwidContainer([component_foo, component_bar])
         root = json.loads(uSwidFormatCycloneDX().save(container))
-        self.assertEqual(root["dependencies"][0]["dependsOn"], "foo")
+        self.assertEqual(root["dependencies"][0]["dependsOn"], ["foo"])
         container.depsolve()
         self.assertEqual(component_bar.links[0].component, component_foo)
 
