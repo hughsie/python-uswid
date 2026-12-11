@@ -59,6 +59,7 @@ class uSwidPayloadCompression(IntEnum):
     NONE = 0
     ZLIB = 1
     LZMA = 2
+    LZMA_ALONE = 3
 
     def __str__(self):
         return self.name.lower()
