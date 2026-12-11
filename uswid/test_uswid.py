@@ -19,6 +19,8 @@ import subprocess
 import json
 import io
 import contextlib
+import lzma
+import struct
 
 from lxml import etree as ET
 
@@ -30,7 +32,12 @@ from .container import uSwidContainer
 from .errors import NotSupportedError
 from .link import uSwidLink, uSwidLinkRel
 from .entity import uSwidEntity, uSwidEntityRole
-from .enums import uSwidVersionScheme, uSwidPayloadCompression, uSwidPayloadFormat
+from .enums import (
+    USWID_HEADER_MAGIC,
+    uSwidVersionScheme,
+    uSwidPayloadCompression,
+    uSwidPayloadFormat,
+)
 from .component import uSwidComponent, uSwidComponentType, _fix_appstream_id
 from .hash import uSwidHash, uSwidHashAlg
 from .payload import uSwidPayload
@@ -1454,6 +1461,64 @@ rel = see-also
         self.assertIsNotNone(
             merged.get_by_id("22222222-2222-2222-2222-222222222222:dupPkg")
         )
+
+    def test_uswid_lzma_alone(self):
+        """Unit tests for uSwidFormatUswid LZMA_ALONE compression"""
+
+        component = uSwidComponent(
+            tag_id="foobarbaz", software_name="foo", software_version="1.2.3"
+        )
+        component.add_entity(
+            uSwidEntity(name="test", roles=[uSwidEntityRole.TAG_CREATOR])
+        )
+        container = uSwidContainer([component])
+
+        # written with a v3 header and the legacy .lzma container
+        blob = uSwidFormatUswid(
+            compression=uSwidPayloadCompression.LZMA_ALONE
+        ).save(container)
+        self.assertEqual(blob[16], 3)
+        self.assertEqual(int.from_bytes(blob[17:19], "little"), 25)
+        self.assertEqual(blob[23], 0x01)
+        self.assertEqual(blob[24], 3)
+        self.assertEqual(blob[25], 0x5D)
+        fmt = uSwidFormatUswid()
+        container2 = fmt.load(blob)
+        self.assertEqual(fmt.compression, uSwidPayloadCompression.LZMA_ALONE)
+        self.assertEqual(container2[0].tag_id, "foobarbaz")
+
+        # .lzma with an explicit size and no end marker, as written for EDK2
+        payload = bytes.fromhex(
+            "5d000080003700000000000000005383c852aaa5e09fbc9b40ce7c566ba3"
+            "3468a991d4f0b9e001eeb372d9c8344c7442dc0f9746a6bba44e77f9fd9d"
+            "187a41570d4986ca2e544bf46d0000"
+        )
+        blob = (
+            struct.pack("<16sBHIBB", USWID_HEADER_MAGIC, 3, 25, len(payload), 1, 3)
+            + payload
+        )
+        container2 = uSwidFormatUswid().load(blob)
+        self.assertEqual(container2[0].tag_id, "foobarbaz")
+
+        # an .xz payload is not accepted as LZMA_ALONE
+        payload = lzma.compress(b"\x00" * 16)
+        blob = (
+            struct.pack("<16sBHIBB", USWID_HEADER_MAGIC, 3, 25, len(payload), 1, 3)
+            + payload
+        )
+        with self.assertRaises(lzma.LZMAError):
+            uSwidFormatUswid().load(blob)
+
+        # LZMA still reads both containers
+        payload = lzma.compress(
+            uSwidFormatCoswid().save(container), format=lzma.FORMAT_ALONE
+        )
+        blob = (
+            struct.pack("<16sBHIBB", USWID_HEADER_MAGIC, 3, 25, len(payload), 1, 2)
+            + payload
+        )
+        container2 = uSwidFormatUswid().load(blob)
+        self.assertEqual(container2[0].tag_id, "foobarbaz")
 
     def test_uswid_source_guid(self):
         """Unit tests for uSwidFormatUswid source GUID"""

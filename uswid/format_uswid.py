@@ -91,6 +91,9 @@ class uSwidFormatUswid(uSwidFormatBase):
         if self.compression == uSwidPayloadCompression.LZMA:
             payload = lzma.compress(blob, preset=9)
             flags |= uSwidHeaderFlags.COMPRESSED
+        elif self.compression == uSwidPayloadCompression.LZMA_ALONE:
+            payload = lzma.compress(blob, format=lzma.FORMAT_ALONE, preset=9)
+            flags |= uSwidHeaderFlags.COMPRESSED
         elif self.compression == uSwidPayloadCompression.ZLIB:
             payload = zlib.compress(blob)
             flags |= uSwidHeaderFlags.COMPRESSED
@@ -140,8 +143,11 @@ class uSwidFormatUswid(uSwidFormatBase):
                 + payload
             )
 
-        # v3 header added the compression type (allowing LZMA)
-        if self.compression == uSwidPayloadCompression.LZMA:
+        # v3 header added the compression type (allowing LZMA and LZMA_ALONE)
+        if self.compression in [
+            uSwidPayloadCompression.LZMA,
+            uSwidPayloadCompression.LZMA_ALONE,
+        ]:
             return (
                 struct.pack(
                     "<16sBHIBB",
@@ -224,6 +230,8 @@ class uSwidFormatUswid(uSwidFormatBase):
             payload = zlib.decompress(payload)
         elif self.compression == uSwidPayloadCompression.LZMA:
             payload = lzma.decompress(payload)
+        elif self.compression == uSwidPayloadCompression.LZMA_ALONE:
+            payload = lzma.decompress(payload, format=lzma.FORMAT_ALONE)
         else:
             raise NotSupportedError(
                 f"file has unknown compression type {self.compression}"
