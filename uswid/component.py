@@ -54,8 +54,8 @@ def _fix_appstream_id(appstream_id: str) -> Optional[str]:
             appstream_id = appstream_id[4:]
 
         # make reverse DNS-style
-        dns_prefix: str = appstream_id.split(".")[0]
-        if dns_prefix in ["com", "org", "tw", "uk", "eu"]:
+        dns_suffix: str = appstream_id.split(".")[-1]
+        if dns_suffix in ["com", "org", "tw", "uk", "eu"]:
             appstream_id = ".".join(reversed(appstream_id.split(".")))
 
     return appstream_id
@@ -105,8 +105,8 @@ class uSwidComponent:
         """One line summary"""
         self.product: Optional[str] = None
         """Product"""
-        self.type: uSwidComponentType = uSwidComponentType.FIRMWARE
-        """Type"""
+        self.type: Optional[uSwidComponentType] = None
+        """Type, where unset is exported as ``uSwidComponentType.FIRMWARE``"""
         self.colloquial_version: Optional[str] = None
         """Colloquial version, usually the source hash"""
         self.revision: Optional[str] = None
@@ -117,8 +117,8 @@ class uSwidComponent:
         """Persistent AppStream ID"""
         self.cpe: Optional[str] = None
         """Common Platform Enumeration tag"""
-        self.lang: Optional[str] = "en-US"
-        """Language code"""
+        self.lang: Optional[str] = None
+        """Language code, where unset is exported as ``en-US``"""
         self.generator = generator
         """Generator, normally ``uSWID``"""
         self.payloads: List[uSwidPayload] = []
@@ -340,6 +340,10 @@ class uSwidComponent:
             self.edition = component_new.edition
         if component_new.persistent_id:
             self.persistent_id = component_new.persistent_id
+        if component_new.cpe:
+            self.cpe = component_new.cpe
+        if component_new.activation_status:
+            self.activation_status = component_new.activation_status
         if component_new.lang:
             self.lang = component_new.lang
         for entity in component_new.entities:

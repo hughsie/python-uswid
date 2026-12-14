@@ -44,7 +44,7 @@ class uSwidProblem:
                 [
                     f"kind={self.kind}",
                     f'description="{self.description}"',
-                    f'since="{self.since}")',
+                    f'since="{self.since}"',
                 ]
             )
             + ")"

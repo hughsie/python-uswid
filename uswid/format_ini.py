@@ -78,7 +78,7 @@ class uSwidFormatIni(uSwidFormatBase):
         return data
 
     def _save_payload(self, payload: uSwidPayload) -> Dict[str, Any]:
-        """Exports a uSwidLink INI section"""
+        """Exports a uSwidPayload INI section"""
 
         data: Dict[str, Any] = {}
         if payload.name:
@@ -90,7 +90,7 @@ class uSwidFormatIni(uSwidFormatBase):
         return data
 
     def _save_evidence(self, evidence: uSwidEvidence) -> Dict[str, Any]:
-        """Exports a uSwidLink INI section"""
+        """Exports a uSwidEvidence INI section"""
 
         data: Dict[str, Any] = {}
         if evidence.date:
@@ -139,8 +139,7 @@ class uSwidFormatIni(uSwidFormatBase):
             main["tag-id"] = component.tag_id
         if component.tag_version:
             main["tag-version"] = str(component.tag_version)
-        if component.type:
-            main["type"] = str(component.type)
+        main["type"] = str(component.type or uSwidComponentType.FIRMWARE)
         if component.software_name:
             main["software-name"] = component.software_name
         if component.software_version:
@@ -216,7 +215,7 @@ class uSwidFormatIni(uSwidFormatBase):
             else:
                 print(f"unknown key {key} found in ini file!")
         if not link.href:
-            raise NotSupportedError("all entities MUST have a href")
+            raise NotSupportedError("all links MUST have a href")
 
     def _load_payload(
         self,

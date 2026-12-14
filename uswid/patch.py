@@ -45,7 +45,7 @@ class uSwidPatch:
 
         Args:
           type: Type of patch, e.g. uSwidPatchType.BACKPORT, uSwidPatchType.CHERRY_PICK, etc.
-          url: URL to the patch/diff as a uSwidPurl object
+          url: URL to the patch/diff
           description: Description of the patch
           references: List of references to other patches
         """

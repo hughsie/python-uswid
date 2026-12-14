@@ -35,7 +35,7 @@ class uSwidPayload:
         self._hashes[ihash.alg_id or uSwidHashAlg.UNKNOWN] = ihash
 
     def remove_hash(self, alg_id: uSwidHashAlg) -> None:
-        """Remove a hach value by the algorithm ID"""
+        """Remove a hash value by the algorithm ID"""
         self._hashes.pop(alg_id)
 
     @property

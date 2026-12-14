@@ -35,7 +35,7 @@ _ENTITY_MAP_TO_INI = {
 
 
 class uSwidFormatPkgconfig(uSwidFormatBase):
-    """INI file"""
+    """pkg-config file"""
 
     def __init__(self, filepath: Optional[str] = None) -> None:
         """Initializes uSwidFormatPkgconfig"""
@@ -44,23 +44,26 @@ class uSwidFormatPkgconfig(uSwidFormatBase):
 
     def load(self, blob: bytes, path: Optional[str] = None) -> uSwidContainer:
         component = uSwidComponent()
-        self._load_component(component, blob)
+        self._load_component(component, blob, path=path)
         return uSwidContainer([component])
 
-    def _load_component(self, component: uSwidComponent, blob: bytes) -> None:
-        """Imports a pkg-conifg file as overrides to the uSwidComponent data"""
+    def _load_component(
+        self, component: uSwidComponent, blob: bytes, path: Optional[str] = None
+    ) -> None:
+        """Imports a pkg-config file as overrides to the uSwidComponent data"""
 
         # filename base is the ID
-        if self.filepath:
+        filepath = self.filepath or path
+        if filepath:
             component.type = uSwidComponentType.LIBRARY
-            component.tag_id = os.path.basename(self.filepath)
+            component.tag_id = os.path.basename(filepath)
             if component.tag_id.endswith(".pc"):
                 component.tag_id = component.tag_id[:-3]
 
         # read out properties
         for line in blob.decode().split("\n"):
             try:
-                key, value = line.split(":", maxsplit=2)
+                key, value = line.split(":", maxsplit=1)
             except ValueError:
                 continue
             if key == "Name":

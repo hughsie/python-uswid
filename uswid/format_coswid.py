@@ -11,7 +11,7 @@ from typing import Dict, Any, Optional, List, Tuple, Union
 
 import io
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 from enum import IntEnum
 
 import cbor2
@@ -21,6 +21,7 @@ from .format import uSwidFormatBase
 from .errors import NotSupportedError
 from .component import uSwidComponent, uSwidComponentType
 from .entity import uSwidEntity, uSwidEntityRole
+from .enums import uSwidVersionScheme
 from .link import uSwidLink, uSwidLinkRel
 from .hash import uSwidHash, uSwidHashAlg
 from .payload import uSwidPayload
@@ -262,8 +263,7 @@ class uSwidFormatCoswid(uSwidFormatBase):
         # general component section
         data: Dict[uSwidGlobalMap, Any] = {}
 
-        if component.lang:
-            data[uSwidGlobalMap.LANG] = component.lang
+        data[uSwidGlobalMap.LANG] = component.lang or "en-US"
         if component.tag_id:
             try:
                 data[uSwidGlobalMap.TAG_ID] = uuid.UUID(hex=component.tag_id).bytes
@@ -402,7 +402,7 @@ class uSwidFormatCoswid(uSwidFormatBase):
         """Imports a uSwidEvidence CoSWID section"""
         for key, value in data.items():
             if key == uSwidGlobalMap.DATE:
-                evidence.date = datetime.utcfromtimestamp(value)
+                evidence.date = datetime.fromtimestamp(value, tz=timezone.utc)
             if key == uSwidGlobalMap.DEVICE_ID:
                 evidence.device_id = value
         # measured hashes live inside a FILE entry (RFC 9393: hash-entry is a member
@@ -433,7 +433,7 @@ class uSwidFormatCoswid(uSwidFormatBase):
         for role in entity_roles:
             try:
                 entity.roles.append(uSwidEntityRole(int(role)))
-            except KeyError:
+            except ValueError:
                 print(f"ignoring invalid role of {role}")
                 continue
 
@@ -477,7 +477,12 @@ class uSwidFormatCoswid(uSwidFormatBase):
         component.tag_version = data.get(uSwidGlobalMap.TAG_VERSION, 0)
         component.software_name = data.get(uSwidGlobalMap.SOFTWARE_NAME, None)
         component.software_version = data.get(uSwidGlobalMap.SOFTWARE_VERSION, None)
-        component.version_scheme = data.get(uSwidGlobalMap.VERSION_SCHEME, None)
+        version_scheme = data.get(uSwidGlobalMap.VERSION_SCHEME, None)
+        if version_scheme is not None:
+            try:
+                component.version_scheme = uSwidVersionScheme(version_scheme)
+            except ValueError:
+                print(f"ignoring invalid version scheme of {version_scheme}")
 
         # optional metadata
         for sm in _get_one_or_more(data, uSwidGlobalMap.SOFTWARE_META):
@@ -502,6 +507,10 @@ class uSwidFormatCoswid(uSwidFormatBase):
                     component.type = uSwidComponentType.from_str(value)
                 elif key == uSwidGlobalMap.PRODUCT_FAMILY:
                     component.cpe = value
+
+        # the media is not exported for firmware
+        if not component.type:
+            component.type = uSwidComponentType.FIRMWARE
 
         # payload
         file_datas = []

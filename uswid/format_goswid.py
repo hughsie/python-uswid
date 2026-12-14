@@ -73,7 +73,7 @@ class uSwidFormatGoswid(uSwidFormatBase):
         return node
 
     def _save_payload(self, payload: uSwidPayload) -> Dict[str, Any]:
-        """Exports a uSwidLink goSWID section"""
+        """Exports a uSwidPayload goSWID section"""
 
         node: Dict[str, Any] = {}
         if payload.name:
@@ -85,7 +85,7 @@ class uSwidFormatGoswid(uSwidFormatBase):
         return {"file": [node]}
 
     def _save_evidence(self, evidence: uSwidEvidence) -> Dict[str, Any]:
-        """Exports a uSwidLink goSWID section"""
+        """Exports a uSwidEvidence goSWID section"""
 
         node: Dict[str, str] = {}
         if evidence.date:
@@ -120,8 +120,7 @@ class uSwidFormatGoswid(uSwidFormatBase):
     def _save_component_internal(self, component: uSwidComponent) -> Dict[str, Any]:
         # component
         root: Dict[str, Any] = {}
-        if component.lang:
-            root["lang"] = component.lang
+        root["lang"] = component.lang or "en-US"
         if component.tag_id:
             root["tag-id"] = component.tag_id
         if component.tag_version:
@@ -249,7 +248,7 @@ class uSwidFormatGoswid(uSwidFormatBase):
 
         entity.name = node.get("entity-name")
         entity.regid = node.get("reg-id")
-        roles = node.get("role")
+        roles = node.get("role") or []
         if roles and isinstance(roles, str):
             roles = [roles]  # type: ignore
         for role_str in roles:  # type: ignore
@@ -291,6 +290,7 @@ class uSwidFormatGoswid(uSwidFormatBase):
                 ("product", "product"),
                 ("edition", "edition"),
                 ("colloquial-version", "colloquial_version"),
+                ("persistent-id", "persistent_id"),
             ]:
                 if attr_name in meta:
                     setattr(component, attrib_name, meta[attr_name])

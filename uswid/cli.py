@@ -9,12 +9,13 @@
 
 from collections import defaultdict
 from datetime import datetime
-from typing import Optional, List, Dict, Any
+from typing import Optional, List, Dict, Any, Set
 import argparse
 import socket
 import json
 import os
 import sys
+import uuid
 
 from importlib import metadata as importlib_metadata
 from importlib.metadata import PackageNotFoundError
@@ -49,6 +50,14 @@ from uswid.format_inf import uSwidFormatInf
 from uswid.vcs import uSwidVcs
 from uswid.vex_document import uSwidVexDocument
 from uswid.container_utils import container_generate, container_roundtrip
+
+
+def _source_guid(value: str) -> str:
+    try:
+        guid = uuid.UUID(value)
+    except ValueError as e:
+        raise argparse.ArgumentTypeError(f"invalid source GUID {value}: {e}") from e
+    return str(guid)
 
 
 def _detect_format(filepath: str) -> Optional[Any]:
@@ -258,6 +267,13 @@ def main():
         help="Format for uSWID container",
     )
     parser.add_argument(
+        "--source-guid",
+        dest="source_guid",
+        type=_source_guid,
+        default=None,
+        help="Source GUID for uSWID container, e.g. the ESRT GUID",
+    )
+    parser.add_argument(
         "--generate",
         dest="generate",
         default=False,
@@ -383,6 +399,8 @@ def main():
         save_filepaths.append(args.rawfile)
     if args.xmlfile:
         load_filepaths.append(args.xmlfile)
+    if args.inifile:
+        load_filepaths.append(args.inifile)
 
     # sanity check
     if not load_filepaths and not save_filepaths:
@@ -394,6 +412,7 @@ def main():
         container_generate(container)
 
     # collect data here
+    loaded_source_guids: Set[str] = set()
     for filepath in load_filepaths:
         try:
             if filepath.endswith(".vex"):
@@ -423,6 +442,8 @@ def main():
                     _container_merge_from_filepath(
                         container, base, filepath, fixup=args.fixup
                     )
+                    if isinstance(base, uSwidFormatUswid):
+                        loaded_source_guids.update(base.source_guids)
         except FileNotFoundError:
             print(f"{filepath} does not exist")
             sys.exit(1)
@@ -436,15 +457,15 @@ def main():
         fixup_strs: List[str] = []
 
         # order by length
-        components = list(container)
-        components.sort(key=lambda s: -len(s.source_dir))
+        components = [component for component in container if component.source_dir]
+        components.sort(key=lambda s: -len(s.source_dir or ""))
         for component in components:
             if component.get_link_by_rel(uSwidLinkRel.COMPONENT):
                 continue
             for component2 in components:
                 if component.source_dir == component2.source_dir:
                     continue
-                if component.source_dir.find(component2.source_dir) != -1:
+                if component.source_dir.startswith(component2.source_dir + os.sep):
                     fixup_strs.append(f"{component2.tag_id} → {component.tag_id}")
                     component2.add_link(
                         uSwidLink(
@@ -467,8 +488,10 @@ def main():
         fixup_dep_remove_strs: List[str] = []
         for component in container:
             for link in component.links:
-                if link.rel == uSwidLinkRel.COMPONENT and not container.get_by_id(
-                    link.href
+                if (
+                    link.rel == uSwidLinkRel.COMPONENT
+                    and link.href
+                    and not container.get_by_id(link.href.removeprefix("swid:"))
                 ):
                     if args.verbose:
                         fixup_dep_remove_strs.append(
@@ -476,7 +499,7 @@ def main():
                         )
                     component.remove_link(link)
         if fixup_dep_remove_strs:
-            print(f"Fixup required in {filepath}:")
+            print("Fixup required:")
             for fixup_str in fixup_dep_remove_strs:
                 print(f" - {fixup_str}")
 
@@ -541,6 +564,10 @@ def main():
             if isinstance(base, uSwidFormatUswid):
                 base.compression = args.compression
                 base.format = args.format
+                if args.source_guid:
+                    base.source_guids = [args.source_guid]
+                elif len(loaded_source_guids) == 1:
+                    base.source_guids = list(loaded_source_guids)
             if isinstance(base, uSwidFormatPe):
                 base.filepath = filepath
                 base.objcopy = args.objcopy

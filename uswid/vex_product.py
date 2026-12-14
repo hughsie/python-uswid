@@ -18,7 +18,7 @@ class uSwidVexProduct:
     """Represents a VEX product"""
 
     def __init__(self):
-        """Initializes uSwidVexDocument"""
+        """Initializes uSwidVexProduct"""
         self.tag_ids: List[uSwidPurl] = []
         """SWID identifiers"""
         self.hashes: List[uSwidHash] = []

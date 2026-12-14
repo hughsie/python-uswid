@@ -6,7 +6,7 @@
 #
 # SPDX-License-Identifier: BSD-2-Clause-Patent
 #
-# pylint: disable=wrong-import-position,protected-access
+# pylint: disable=wrong-import-position,protected-access,too-many-lines
 
 import os
 import sys
@@ -14,8 +14,13 @@ import unittest
 import datetime
 from typing import Optional, Any
 import shutil
+import tempfile
 import subprocess
 import json
+import io
+import contextlib
+import lzma
+import struct
 
 from lxml import etree as ET
 
@@ -27,8 +32,13 @@ from .container import uSwidContainer
 from .errors import NotSupportedError
 from .link import uSwidLink, uSwidLinkRel
 from .entity import uSwidEntity, uSwidEntityRole
-from .enums import uSwidVersionScheme
-from .component import uSwidComponent, uSwidComponentType
+from .enums import (
+    USWID_HEADER_MAGIC,
+    uSwidVersionScheme,
+    uSwidPayloadCompression,
+    uSwidPayloadFormat,
+)
+from .component import uSwidComponent, uSwidComponentType, _fix_appstream_id
 from .hash import uSwidHash, uSwidHashAlg
 from .payload import uSwidPayload
 from .evidence import uSwidEvidence
@@ -42,8 +52,14 @@ from .format_spdx import (
     uSwidFormatSpdx,
     _get_graph_nodes_by_type,
     _detect_spdx_json_version,
+    _convert_hash_alg_id,
 )
 from .format_inf import uSwidFormatInf
+from .format_uswid import uSwidFormatUswid
+from .problem import uSwidProblem
+from .container_utils import container_roundtrip
+from .format_goswid import uSwidFormatGoswid
+from .format_pkgconfig import uSwidFormatPkgconfig
 from .vcs import uSwidVcs
 
 from .purl import uSwidPurl
@@ -52,7 +68,7 @@ unittest.TestCase.maxDiff = None
 
 
 class TestSwidEntity(unittest.TestCase):
-    """Tescases for components, entities, links, evidence and payloads"""
+    """Testcases for components, entities, links, evidence and payloads"""
 
     def setUp(self):
         self.git_path = "/tmp/uswid-test-git-tree"
@@ -283,14 +299,20 @@ class TestSwidEntity(unittest.TestCase):
   "dependencies": [
     {
       "ref": "pkg:github/tianocore/edk2@202411",
-      "dependsOn": "pkg:github/tianocore/edk2@202411#Shell"
+      "dependsOn": [
+        "pkg:github/tianocore/edk2@202411#Shell"
+      ]
     },
     {
       "ref": "pkg:github/tianocore/edk2@202411#Shell",
-      "dependsOn": "pkg:github/tianocore/edk2@202411#BaseLib"
+      "dependsOn": [
+        "pkg:github/tianocore/edk2@202411#BaseLib"
+      ]
     }
   ]
-}""".replace("@USWID_VERSION@", tool_version),
+}""".replace(
+                "@USWID_VERSION@", tool_version
+            ),
         )
 
     def test_vcs_verfmt(self):
@@ -1068,10 +1090,9 @@ rel = see-also
         """SPDX 3.0 graph helper should handle missing graph"""
         self.assertIsNone(_get_graph_nodes_by_type({}, "CreationInfo"))
 
-
     def test_spdx_get_graph_nodes_by_type_graph_is_empty(self):
         """SPDX 3.0 graph helper should handle empty graph"""
-        data = {"@graph": []}
+        data: dict[str, Any] = {"@graph": []}
         nodes = _get_graph_nodes_by_type(data, "CreationInfo")
         self.assertEqual(nodes, [])
 
@@ -1081,11 +1102,17 @@ rel = see-also
         jsonstr = {
             "@graph": [
                 {"type": "CreationInfo", "specVersion": "SPDX-3.0.1"},
-                {"type": "software_Package", "spdxId": "http://spdx.example.com/Package1"},
-                {"type": "software_Package", "spdxId": "http://spdx.example.com/Package2"},
-                {"type": ["CreationInfo"]}, # ignore non-string type fields
-                "not-a-dict",   # ignore non-dict entries
-                {"name": "no-type"},    # ignore dicts without a type field
+                {
+                    "type": "software_Package",
+                    "spdxId": "http://spdx.example.com/Package1",
+                },
+                {
+                    "type": "software_Package",
+                    "spdxId": "http://spdx.example.com/Package2",
+                },
+                {"type": ["CreationInfo"]},  # ignore non-string type fields
+                "not-a-dict",  # ignore non-dict entries
+                {"name": "no-type"},  # ignore dicts without a type field
             ]
         }
         nodes = _get_graph_nodes_by_type(jsonstr, "software_Package")
@@ -1122,8 +1149,14 @@ rel = see-also
         jsonstr = {
             "@graph": [
                 {"type": "CreationInfo", "specVersion": "SPDX-3.0.1"},
-                {"type": "software_Package", "spdxId": "http://spdx.example.com/Package1"},
-                {"type": "software_Package", "spdxId": "http://spdx.example.com/Package2"},
+                {
+                    "type": "software_Package",
+                    "spdxId": "http://spdx.example.com/Package1",
+                },
+                {
+                    "type": "software_Package",
+                    "spdxId": "http://spdx.example.com/Package2",
+                },
             ]
         }
         self.assertEqual(_detect_spdx_json_version(jsonstr), "3.0")
@@ -1137,12 +1170,14 @@ rel = see-also
         """load() should route data to the right SPDX loader by detected version"""
 
         class _TestFormatSpdx(uSwidFormatSpdx):
+            _called: Optional[str] = None
+
             def _load_spdx23(self, data: dict[str, Any]) -> uSwidContainer:
-                self._called = "2.3"  # type: ignore[attr-defined]
+                self._called = "2.3"
                 return uSwidContainer([uSwidComponent(tag_id="from23")])
 
             def _load_spdx30(self, data: dict[str, Any]) -> uSwidContainer:
-                self._called = "3.0"  # type: ignore[attr-defined]
+                self._called = "3.0"
                 return uSwidContainer([uSwidComponent(tag_id="from30")])
 
         jsonstr = {
@@ -1165,26 +1200,34 @@ rel = see-also
         fmt_23 = _TestFormatSpdx()
         container_23 = fmt_23.load(json.dumps(jsonstr).encode())
         self.assertEqual(fmt_23.version, "2.3")
-        self.assertEqual(fmt_23._called, "2.3")  # type: ignore[attr-defined]
+        self.assertEqual(fmt_23._called, "2.3")
         self.assertEqual(container_23[0].tag_id, "from23")
 
     def test_spdx_load_3_0(self):
         """load() should route data to the right SPDX loader by detected version"""
 
         class _TestFormatSpdx(uSwidFormatSpdx):
+            _called: Optional[str] = None
+
             def _load_spdx23(self, data: dict[str, Any]) -> uSwidContainer:
-                self._called = "2.3"  # type: ignore[attr-defined]
+                self._called = "2.3"
                 return uSwidContainer([uSwidComponent(tag_id="from23")])
 
             def _load_spdx30(self, data: dict[str, Any]) -> uSwidContainer:
-                self._called = "3.0"  # type: ignore[attr-defined]
+                self._called = "3.0"
                 return uSwidContainer([uSwidComponent(tag_id="from30")])
 
         jsonstr = {
             "@graph": [
                 {"type": "CreationInfo", "specVersion": "SPDX-3.0.1"},
-                {"type": "software_Package", "spdxId": "http://spdx.example.com/Package1"},
-                {"type": "software_Package", "spdxId": "http://spdx.example.com/Package2"},
+                {
+                    "type": "software_Package",
+                    "spdxId": "http://spdx.example.com/Package1",
+                },
+                {
+                    "type": "software_Package",
+                    "spdxId": "http://spdx.example.com/Package2",
+                },
             ]
         }
 
@@ -1192,7 +1235,7 @@ rel = see-also
         fmt_30 = _TestFormatSpdx()
         container_30 = fmt_30.load(json.dumps(jsonstr).encode())
         self.assertEqual(fmt_30.version, "3.0")
-        self.assertEqual(fmt_30._called, "3.0")  # type: ignore[attr-defined]
+        self.assertEqual(fmt_30._called, "3.0")
         self.assertEqual(container_30[0].tag_id, "from30")
 
     def test_spdx30_load_single_node(self):
@@ -1274,9 +1317,7 @@ rel = see-also
     def test_spdx30_load_requires_graph_list(self):
         """SPDX 3.0 loader should reject documents without a graph list"""
         fmt = uSwidFormatSpdx()
-        data = {
-            "@graph": {"type": "software_Package"}
-        }
+        data = {"@graph": {"type": "software_Package"}}
         with self.assertRaises(NotSupportedError):
             fmt._load_spdx30(data)
 
@@ -1321,9 +1362,7 @@ rel = see-also
                     "originatedBy": "http://spdx.example.com/agents/person",
                     "creationInfo": "_:creationinfo",
                 },
-                {
-                    "type": "Element", "spdxId": "http://spdx.example.com/notpkg"
-                },
+                {"type": "Element", "spdxId": "http://spdx.example.com/notpkg"},
                 "not-a-dict",
             ]
         }
@@ -1565,8 +1604,8 @@ rel = see-also
         }
 
         fmt = uSwidFormatSpdx()
-        container_a = fmt.load(json.dumps(json_a))
-        container_b = fmt.load(json.dumps(json_b))
+        container_a = fmt.load(json.dumps(json_a).encode())
+        container_b = fmt.load(json.dumps(json_b).encode())
 
         # consolidate into one container to simulate merged SBOMs
         merged = uSwidContainer()
@@ -1581,6 +1620,673 @@ rel = see-also
         self.assertIsNotNone(
             merged.get_by_id("22222222-2222-2222-2222-222222222222:dupPkg")
         )
+
+    def test_uswid_lzma_alone(self):
+        """Unit tests for uSwidFormatUswid LZMA_ALONE compression"""
+
+        component = uSwidComponent(
+            tag_id="foobarbaz", software_name="foo", software_version="1.2.3"
+        )
+        component.add_entity(
+            uSwidEntity(name="test", roles=[uSwidEntityRole.TAG_CREATOR])
+        )
+        container = uSwidContainer([component])
+
+        # written with a v3 header and the legacy .lzma container
+        blob = uSwidFormatUswid(
+            compression=uSwidPayloadCompression.LZMA_ALONE
+        ).save(container)
+        self.assertEqual(blob[16], 3)
+        self.assertEqual(int.from_bytes(blob[17:19], "little"), 25)
+        self.assertEqual(blob[23], 0x01)
+        self.assertEqual(blob[24], 3)
+        self.assertEqual(blob[25], 0x5D)
+        fmt = uSwidFormatUswid()
+        container2 = fmt.load(blob)
+        self.assertEqual(fmt.compression, uSwidPayloadCompression.LZMA_ALONE)
+        self.assertEqual(container2[0].tag_id, "foobarbaz")
+
+        # .lzma with an explicit size and no end marker, as written for EDK2
+        payload = bytes.fromhex(
+            "5d000080003700000000000000005383c852aaa5e09fbc9b40ce7c566ba3"
+            "3468a991d4f0b9e001eeb372d9c8344c7442dc0f9746a6bba44e77f9fd9d"
+            "187a41570d4986ca2e544bf46d0000"
+        )
+        blob = (
+            struct.pack("<16sBHIBB", USWID_HEADER_MAGIC, 3, 25, len(payload), 1, 3)
+            + payload
+        )
+        container2 = uSwidFormatUswid().load(blob)
+        self.assertEqual(container2[0].tag_id, "foobarbaz")
+
+        # an .xz payload is not accepted as LZMA_ALONE
+        payload = lzma.compress(b"\x00" * 16)
+        blob = (
+            struct.pack("<16sBHIBB", USWID_HEADER_MAGIC, 3, 25, len(payload), 1, 3)
+            + payload
+        )
+        with self.assertRaises(NotSupportedError):
+            uSwidFormatUswid().load(blob)
+
+        # LZMA still reads both containers
+        payload = lzma.compress(
+            uSwidFormatCoswid().save(container), format=lzma.FORMAT_ALONE
+        )
+        blob = (
+            struct.pack("<16sBHIBB", USWID_HEADER_MAGIC, 3, 25, len(payload), 1, 2)
+            + payload
+        )
+        container2 = uSwidFormatUswid().load(blob)
+        self.assertEqual(container2[0].tag_id, "foobarbaz")
+
+    def test_uswid_source_guid(self):
+        """Unit tests for uSwidFormatUswid source GUID"""
+
+        component = uSwidComponent(
+            tag_id="foobarbaz", software_name="foo", software_version="1.2.3"
+        )
+        component.add_entity(
+            uSwidEntity(name="test", roles=[uSwidEntityRole.TAG_CREATOR])
+        )
+        container = uSwidContainer([component])
+        source_guid = "12345678-1234-5678-1234-567812345678"
+
+        # no GUID, so use the older header version
+        blob = uSwidFormatUswid().save(container)
+        self.assertEqual(blob[16], 2)
+        fmt = uSwidFormatUswid()
+        fmt.load(blob)
+        self.assertEqual(fmt.source_guids, [])
+
+        # GUID set, stored in the EFI_GUID layout
+        blob = uSwidFormatUswid(source_guids=[source_guid]).save(container)
+        self.assertEqual(blob[16], 5)
+        self.assertEqual(int.from_bytes(blob[17:19], "little"), 42)
+        self.assertEqual(
+            blob[26:42],
+            b"\x78\x56\x34\x12\x34\x12\x78\x56\x12\x34\x56\x78\x12\x34\x56\x78",
+        )
+        fmt = uSwidFormatUswid()
+        container2 = fmt.load(blob)
+        self.assertEqual(fmt.source_guids, [source_guid])
+        self.assertEqual(fmt.format, uSwidPayloadFormat.COSWID)
+        self.assertEqual(container2[0].tag_id, "foobarbaz")
+
+        # GUID set with LZMA compression
+        fmt = uSwidFormatUswid(
+            compression=uSwidPayloadCompression.LZMA,
+            source_guids=[source_guid],
+        )
+        blob = fmt.save(container)
+        fmt = uSwidFormatUswid()
+        container2 = fmt.load(blob)
+        self.assertEqual(fmt.source_guids, [source_guid])
+        self.assertEqual(fmt.compression, uSwidPayloadCompression.LZMA)
+        self.assertEqual(fmt.format, uSwidPayloadFormat.COSWID)
+        self.assertEqual(container2[0].tag_id, "foobarbaz")
+
+        # the CLI keeps the loaded GUID unless overridden
+        with tempfile.TemporaryDirectory(prefix="uswid-test-source-guid-") as tmp_path:
+            with open(os.path.join(tmp_path, "in.uswid"), "wb") as f:
+                f.write(uSwidFormatUswid(source_guids=[source_guid]).save(container))
+            for args, expected in [
+                ([], [source_guid]),
+                (
+                    ["--source-guid", "87654321-4321-8765-4321-876543218765"],
+                    ["87654321-4321-8765-4321-876543218765"],
+                ),
+            ]:
+                subprocess.run(
+                    [
+                        sys.executable,
+                        "-m",
+                        "uswid.cli",
+                        "--load",
+                        os.path.join(tmp_path, "in.uswid"),
+                        "--save",
+                        os.path.join(tmp_path, "out.uswid"),
+                    ]
+                    + args,
+                    check=True,
+                    capture_output=True,
+                )
+                fmt = uSwidFormatUswid()
+                with open(os.path.join(tmp_path, "out.uswid"), "rb") as f:
+                    fmt.load(f.read())
+                self.assertEqual(fmt.source_guids, expected)
+
+            # every section is considered, not just the last one loaded
+            other_guid = "87654321-4321-8765-4321-876543218765"
+            blob_guid = uSwidFormatUswid(source_guids=[source_guid]).save(container)
+            blob_other = uSwidFormatUswid(source_guids=[other_guid]).save(container)
+            blob_none = uSwidFormatUswid().save(container)
+            for blobs, guids, expected in [
+                ([blob_guid, blob_none], [source_guid], [source_guid]),
+                ([blob_guid, blob_guid], [source_guid], [source_guid]),
+                ([blob_guid, blob_other], [source_guid, other_guid], []),
+            ]:
+                fmt = uSwidFormatUswid()
+                fmt.load(b"".join(blobs))
+                self.assertEqual(fmt.source_guids, guids)
+                with open(os.path.join(tmp_path, "in.uswid"), "wb") as f:
+                    f.write(b"".join(blobs))
+                subprocess.run(
+                    [
+                        sys.executable,
+                        "-m",
+                        "uswid.cli",
+                        "--load",
+                        os.path.join(tmp_path, "in.uswid"),
+                        "--save",
+                        os.path.join(tmp_path, "out.uswid"),
+                    ],
+                    check=True,
+                    capture_output=True,
+                )
+                fmt = uSwidFormatUswid()
+                with open(os.path.join(tmp_path, "out.uswid"), "rb") as f:
+                    fmt.load(f.read())
+                self.assertEqual(fmt.source_guids, expected)
+
+        # invalid GUID
+        with self.assertRaises(NotSupportedError):
+            uSwidFormatUswid(source_guids=["not-a-guid"]).save(container)
+
+        # only one source GUID can be written
+        with self.assertRaises(NotSupportedError):
+            uSwidFormatUswid(
+                source_guids=[source_guid, "87654321-4321-8765-4321-876543218765"]
+            ).save(container)
+
+    def test_coswid_load_entity_invalid_role(self):
+        """Unknown coSWID entity roles are ignored"""
+        entity = uSwidEntity()
+        uSwidFormatCoswid()._load_entity(
+            entity,
+            {uSwidGlobalMap.ENTITY_NAME: "foo", uSwidGlobalMap.ROLE: [1, 99]},
+        )
+        self.assertEqual(entity.name, "foo")
+        self.assertEqual(entity.roles, [uSwidEntityRole.TAG_CREATOR])
+
+    def test_coswid_load_version_scheme(self):
+        """coSWID version schemes are loaded as an enum"""
+        component = uSwidComponent(tag_id="foo", software_version="1.2.3")
+        component.version_scheme = uSwidVersionScheme.SEMVER
+        component.add_entity(
+            uSwidEntity(name="test", roles=[uSwidEntityRole.TAG_CREATOR])
+        )
+        blob = uSwidFormatCoswid().save(uSwidContainer([component]))
+        component2 = uSwidFormatCoswid().load(blob)[0]
+        self.assertIsInstance(component2.version_scheme, uSwidVersionScheme)
+        self.assertEqual(component2.version_scheme, uSwidVersionScheme.SEMVER)
+        self.assertEqual(str(component2.version_scheme), "semver")
+
+    def test_cyclonedx_load_swid_tag_id(self):
+        """CycloneDX components without a bom-ref use swid.tagId"""
+        root = {
+            "bomFormat": "CycloneDX",
+            "version": 1,
+            "components": [
+                {"name": "a", "version": "1.0", "swid": {"tagId": "my-tag"}},
+                {"name": "b", "version": "1.0"},
+            ],
+        }
+        container = uSwidFormatCycloneDX().load(json.dumps(root).encode())
+        self.assertEqual(container[0].tag_id, "my-tag")
+        self.assertTrue(container[1].tag_id)
+
+    def test_cyclonedx_load_no_version(self):
+        """CycloneDX documents without the optional version can be loaded"""
+        root: Any = {
+            "bomFormat": "CycloneDX",
+            "components": [{"bom-ref": "foo", "name": "a", "version": "1.0"}],
+        }
+        container = uSwidFormatCycloneDX().load(json.dumps(root).encode())
+        self.assertEqual(container[0].tag_id, "foo")
+        uSwidFormatCycloneDX().save(container)
+
+        # a swid entry without a tagVersion
+        root["components"][0]["swid"] = {"tagId": "foo"}
+        container = uSwidFormatCycloneDX().load(json.dumps(root).encode())
+        self.assertEqual(container[0].tag_version, 0)
+        uSwidFormatCycloneDX().save(container)
+
+    def test_cyclonedx_dependencies(self):
+        """CycloneDX dependencies are saved as an array, and strings still load"""
+        component_foo = uSwidComponent(tag_id="foo", software_name="foo")
+        component_bar = uSwidComponent(tag_id="bar", software_name="bar")
+        component_baz = uSwidComponent(tag_id="baz", software_name="baz")
+        component_foo.add_link(uSwidLink(rel=uSwidLinkRel.COMPONENT, href="bar"))
+        component_foo.add_link(uSwidLink(rel=uSwidLinkRel.COMPONENT, href="baz"))
+        container = uSwidContainer([component_foo, component_bar, component_baz])
+        root = json.loads(uSwidFormatCycloneDX().save(container))
+        self.assertEqual(
+            root["dependencies"], [{"ref": "foo", "dependsOn": ["bar", "baz"]}]
+        )
+        component = uSwidFormatCycloneDX().load(json.dumps(root).encode())[0]
+        self.assertEqual([link.href for link in component.links], ["bar", "baz"])
+
+        # older versions of uSWID saved a string
+        root["dependencies"] = [{"ref": "foo", "dependsOn": "bar"}]
+        component = uSwidFormatCycloneDX().load(json.dumps(root).encode())[0]
+        self.assertEqual([link.href for link in component.links], ["bar"])
+
+    def test_cyclonedx_evidence_roundtrip(self):
+        """CycloneDX evidence is saved as root annotations and loaded back"""
+        component = uSwidComponent(tag_id="foo", software_version="1.2.3")
+        component.add_evidence(
+            uSwidEvidence(
+                date=datetime.datetime(2026, 1, 1, tzinfo=datetime.timezone.utc),
+                device_id="dev",
+            )
+        )
+        blob = uSwidFormatCycloneDX().save(uSwidContainer([component]))
+        root = json.loads(blob)
+        self.assertEqual(root["annotations"][0]["subjects"], ["foo"])
+        self.assertNotIn("annotations", root["components"][0])
+        component2 = uSwidFormatCycloneDX().load(blob)[0]
+        self.assertEqual(len(component2.evidences), 1)
+        self.assertEqual(component2.evidences[0].device_id, "dev")
+        self.assertEqual(
+            component2.evidences[0].date,
+            datetime.datetime(2026, 1, 1, tzinfo=datetime.timezone.utc),
+        )
+
+        # the annotator is an object, and the timestamp and text are required
+        annotation = root["annotations"][0]
+        self.assertEqual(annotation["annotator"]["component"]["name"], "uSWID")
+        self.assertEqual(annotation["timestamp"], "2026-01-01T00:00:00+00:00")
+        self.assertEqual(annotation["text"], "dev")
+        component_nodate = uSwidComponent(tag_id="bar", software_version="1.2.3")
+        component_nodate.add_evidence(uSwidEvidence())
+        fmt = uSwidFormatCycloneDX()
+        fmt.timestamp = "2025-01-01T00:00:00+00:00"
+        annotation = json.loads(fmt.save(uSwidContainer([component_nodate])))[
+            "annotations"
+        ][0]
+        self.assertEqual(annotation["timestamp"], "2025-01-01T00:00:00+00:00")
+        self.assertEqual(annotation["text"], "")
+
+        # subjects use the bom-ref, even when the tag ID is converted
+        root = {
+            "bomFormat": "CycloneDX",
+            "components": [{"bom-ref": "swid:foo", "name": "a", "version": "1.0"}],
+            "annotations": [
+                {
+                    "subjects": ["swid:foo"],
+                    "timestamp": "2026-01-01T00:00:00+00:00",
+                    "text": "dev",
+                }
+            ],
+        }
+        component4 = uSwidFormatCycloneDX().load(json.dumps(root).encode())[0]
+        self.assertNotEqual(component4.tag_id, "swid:foo")
+        self.assertEqual(component4.evidences[0].device_id, "dev")
+
+        # annotations without a timestamp or bom-ref are fine
+        root = {
+            "bomFormat": "CycloneDX",
+            "components": [{"bom-ref": "foo", "name": "a", "version": "1.0"}],
+            "annotations": [{"subjects": ["foo"], "text": "dev"}],
+        }
+        component3 = uSwidFormatCycloneDX().load(json.dumps(root).encode())[0]
+        self.assertEqual(component3.evidences[0].device_id, "dev")
+
+        # components without a tag ID get a reference for the annotation
+        component5 = uSwidComponent(software_name="a", software_version="1.0")
+        component5.add_evidence(uSwidEvidence(device_id="dev"))
+        root = json.loads(uSwidFormatCycloneDX().save(uSwidContainer([component5])))
+        self.assertTrue(root["components"][0]["bom-ref"])
+        self.assertEqual(
+            root["annotations"][0]["subjects"], [root["components"][0]["bom-ref"]]
+        )
+        component5 = uSwidFormatCycloneDX().load(json.dumps(root).encode())[0]
+        self.assertEqual(component5.evidences[0].device_id, "dev")
+        self.assertIsNone(component3.evidences[0].date)
+
+    def test_spdx_save_sha1(self):
+        """SPDX exports SHA-1 checksums with the correct algorithm"""
+        self.assertEqual(_convert_hash_alg_id(uSwidHashAlg.SHA1), "SHA1")
+        self.assertEqual(_convert_hash_alg_id(uSwidHashAlg.SHA256), "SHA256")
+
+    def test_spdx_save_created_utc(self):
+        """SPDX creation time is in UTC"""
+        component = uSwidComponent(tag_id="foo", software_version="1.2.3")
+        root = json.loads(uSwidFormatSpdx().save(uSwidContainer([component])))
+        created = datetime.datetime.strptime(
+            root["creationInfo"]["created"], "%Y-%m-%dT%H:%M:%SZ"
+        ).replace(tzinfo=datetime.timezone.utc)
+        now = datetime.datetime.now(datetime.timezone.utc)
+        self.assertLess(abs((now - created).total_seconds()), 60)
+
+    def test_spdx_save_name(self):
+        """SPDX package names roundtrip using the software name"""
+        component = uSwidComponent(
+            tag_id="foo", software_name="mylib", software_version="1.2.3"
+        )
+        component.product = "Acme Product"
+        blob = uSwidFormatSpdx().save(uSwidContainer([component]))
+        self.assertEqual(json.loads(blob)["packages"][0]["name"], "mylib")
+        self.assertEqual(uSwidFormatSpdx().load(blob)[0].software_name, "mylib")
+
+        # the product is used when there is no software name
+        component = uSwidComponent(tag_id="foo", software_version="1.2.3")
+        component.product = "Acme Product"
+        blob = uSwidFormatSpdx().save(uSwidContainer([component]))
+        self.assertEqual(json.loads(blob)["packages"][0]["name"], "Acme Product")
+
+    def test_pkgconfig_load_colon(self):
+        """pkg-config values may contain a colon"""
+        component = uSwidFormatPkgconfig().load(
+            b"Name: foo\nVersion: 1.2.3\nDescription: Foo: a library\n"
+        )[0]
+        self.assertEqual(component.summary, "Foo: a library")
+
+    def test_pkgconfig_load_path(self):
+        """pkg-config files use the filename as the tag ID"""
+        component = uSwidFormatPkgconfig().load(
+            b"Name: foo\nVersion: 1.2.3\n", path="/usr/lib64/pkgconfig/libfoo.pc"
+        )[0]
+        self.assertEqual(component.tag_id, "libfoo")
+        self.assertEqual(component.type, uSwidComponentType.LIBRARY)
+
+    def test_goswid_persistent_id_roundtrip(self):
+        """goSWID persistent IDs are saved and loaded"""
+        component = uSwidComponent(
+            tag_id="foo", software_name="foo", software_version="1.2.3"
+        )
+        component.persistent_id = "com.example.foo"
+        component.add_entity(
+            uSwidEntity(name="test", roles=[uSwidEntityRole.TAG_CREATOR])
+        )
+        blob = uSwidFormatGoswid().save(uSwidContainer([component]))
+        component2 = uSwidFormatGoswid().load(blob)[0]
+        self.assertEqual(component2.persistent_id, "com.example.foo")
+
+    def test_goswid_load_entity_no_role(self):
+        """goSWID entities without a role can be loaded"""
+        entity = uSwidEntity()
+        uSwidFormatGoswid()._load_entity(entity, {"entity-name": "foo"})
+        self.assertEqual(entity.name, "foo")
+        self.assertEqual(entity.roles, [])
+
+    def test_uswid_load_old_header_format(self):
+        """Older uSWID headers always use a coSWID payload"""
+        component = uSwidComponent(
+            tag_id="foobarbaz", software_name="foo", software_version="1.2.3"
+        )
+        component.add_entity(
+            uSwidEntity(name="test", roles=[uSwidEntityRole.TAG_CREATOR])
+        )
+        blob = uSwidFormatUswid().save(uSwidContainer([component]))
+        self.assertEqual(blob[16], 2)
+        fmt = uSwidFormatUswid(fmt=uSwidPayloadFormat.CYCLONEDX)
+        container = fmt.load(blob)
+        self.assertEqual(fmt.format, uSwidPayloadFormat.COSWID)
+        self.assertEqual(container[0].tag_id, "foobarbaz")
+
+    def test_container_roundtrip_evidence(self):
+        """Roundtripping components with evidence works"""
+        component = uSwidComponent(
+            tag_id="foo", software_name="foo", software_version="1.2.3"
+        )
+        component.add_entity(
+            uSwidEntity(name="test", roles=[uSwidEntityRole.TAG_CREATOR])
+        )
+        component.add_evidence(
+            uSwidEvidence(
+                date=datetime.datetime(2026, 1, 1, tzinfo=datetime.timezone.utc),
+                device_id="dev",
+            )
+        )
+        with contextlib.redirect_stdout(io.StringIO()) as f:
+            container_roundtrip(uSwidContainer([component]))
+        self.assertIn("CoSWID: 100%", f.getvalue())
+
+        # naive dates are the same instant when loaded back as UTC
+        component.evidences[0].date = datetime.datetime(2026, 1, 1, 12, 0, 0)
+        with contextlib.redirect_stdout(io.StringIO()) as f:
+            container_roundtrip(uSwidContainer([component]))
+        self.assertIn("CoSWID: 100%", f.getvalue())
+        self.assertNotIn("uSwidEvidence.date", f.getvalue())
+
+    def test_cli_fixup_no_source_dir(self):
+        """--fixup works for components with no source directory"""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            subprocess.run(
+                [
+                    sys.executable,
+                    "-m",
+                    "uswid.cli",
+                    "--generate",
+                    "--fixup",
+                    "--save",
+                    os.path.join(tmpdir, "out.cdx.json"),
+                ],
+                check=True,
+                capture_output=True,
+            )
+            self.assertTrue(os.path.exists(os.path.join(tmpdir, "out.cdx.json")))
+
+    def test_cli_fixup_swid_link(self):
+        """--fixup keeps component links that use the swid: prefix"""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            with open(os.path.join(tmpdir, "a.ini"), "w", encoding="utf-8") as f:
+                f.write(
+                    "[uSWID]\n"
+                    "tag-id = 11111111-1111-1111-1111-111111111111\n"
+                    "software-name = a\n"
+                    "software-version = 1.0\n"
+                    "[uSWID-Entity:TagCreator]\n"
+                    "name = Test\n"
+                    "[uSWID-Link]\n"
+                    "rel = component\n"
+                    "href = swid:22222222-2222-2222-2222-222222222222\n"
+                )
+            with open(os.path.join(tmpdir, "b.ini"), "w", encoding="utf-8") as f:
+                f.write(
+                    "[uSWID]\n"
+                    "tag-id = 22222222-2222-2222-2222-222222222222\n"
+                    "software-name = b\n"
+                    "software-version = 1.0\n"
+                    "[uSWID-Entity:TagCreator]\n"
+                    "name = Test\n"
+                )
+            subprocess.run(
+                [
+                    sys.executable,
+                    "-m",
+                    "uswid.cli",
+                    "--load",
+                    os.path.join(tmpdir, "a.ini"),
+                    os.path.join(tmpdir, "b.ini"),
+                    "--fixup",
+                    "--save",
+                    os.path.join(tmpdir, "out.cdx.json"),
+                ],
+                check=True,
+                capture_output=True,
+            )
+            with open(os.path.join(tmpdir, "out.cdx.json"), "rb") as f:
+                blob = f.read()
+            self.assertEqual(
+                json.loads(blob)["dependencies"],
+                [
+                    {
+                        "ref": "11111111-1111-1111-1111-111111111111",
+                        "dependsOn": ["22222222-2222-2222-2222-222222222222"],
+                    }
+                ],
+            )
+
+            # the dependency resolves when imported again
+            container = uSwidFormatCycloneDX().load(blob)
+            component = container.get_by_id("11111111-1111-1111-1111-111111111111")
+            assert component is not None
+            self.assertEqual(
+                [
+                    link.href
+                    for link in component.links
+                    if link.rel == uSwidLinkRel.COMPONENT
+                ],
+                ["22222222-2222-2222-2222-222222222222"],
+            )
+
+    def test_cli_inifile(self):
+        """The deprecated --inifile argument loads the file"""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            with open(os.path.join(tmpdir, "a.ini"), "w", encoding="utf-8") as f:
+                f.write(
+                    "[uSWID]\n"
+                    "tag-id = 11111111-1111-1111-1111-111111111111\n"
+                    "software-name = a\n"
+                    "software-version = 1.0\n"
+                )
+            subprocess.run(
+                [
+                    sys.executable,
+                    "-m",
+                    "uswid.cli",
+                    "--inifile",
+                    os.path.join(tmpdir, "a.ini"),
+                    "--save",
+                    os.path.join(tmpdir, "out.cdx.json"),
+                ],
+                check=True,
+                capture_output=True,
+            )
+            with open(os.path.join(tmpdir, "out.cdx.json"), encoding="utf-8") as f:
+                root = json.load(f)
+            self.assertEqual(root["components"][0]["name"], "a")
+
+    def test_cli_lzma_error(self):
+        """CLI reports invalid LZMA payload cleanly without a traceback"""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            bad_path = os.path.join(tmpdir, "bad.uswid")
+            payload = lzma.compress(b"\x00" * 16)
+            blob = (
+                struct.pack("<16sBHIBB", USWID_HEADER_MAGIC, 3, 25, len(payload), 1, 3)
+                + payload
+            )
+            with open(bad_path, "wb") as f:
+                f.write(blob)
+            res = subprocess.run(
+                [sys.executable, "-m", "uswid.cli", "--load", bad_path],
+                check=False,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(res.returncode, 1)
+            self.assertEqual(res.stderr, "")
+            self.assertTrue(res.stdout.strip())
+
+    def test_vcs_bare_filename(self):
+        """VCS queries for a bare filename use the current directory"""
+        vcs = uSwidVcs(filepath="README.md")
+        self.assertEqual(vcs.dirpath, os.getcwd())
+        self.assertEqual(vcs.filepath, os.path.join(os.getcwd(), "README.md"))
+
+    def test_link_constructor_swid_name(self):
+        """swid: names are converted to UUIDs in the constructor too"""
+        link = uSwidLink(href="swid:foo")
+        link2 = uSwidLink()
+        link2.href = "swid:foo"
+        self.assertEqual(link.href, link2.href)
+        self.assertNotEqual(link.href, "swid:foo")
+
+        # the complete name is used, matching the component tag ID
+        link_a = uSwidLink(href="swid:vendor:lib-a")
+        link_b = uSwidLink(href="swid:vendor:lib-b")
+        self.assertNotEqual(link_a.href, link_b.href)
+        self.assertEqual(
+            link_a.href, f"swid:{uSwidComponent(tag_id='swid:vendor:lib-a').tag_id}"
+        )
+
+        # links still resolve to components using the literal tag ID
+        component_foo = uSwidComponent(tag_id="foo", software_name="foo")
+        component_bar = uSwidComponent(tag_id="bar", software_name="bar")
+        component_bar.add_link(uSwidLink(rel=uSwidLinkRel.COMPONENT, href="swid:foo"))
+        container = uSwidContainer([component_foo, component_bar])
+        root = json.loads(uSwidFormatCycloneDX().save(container))
+        self.assertEqual(root["dependencies"][0]["dependsOn"], ["foo"])
+        container.depsolve()
+        self.assertEqual(component_bar.links[0].component, component_foo)
+
+    def test_purl_multiple_namespace_segments(self):
+        """purls can have multiple namespace segments"""
+        purl = uSwidPurl("pkg:golang/google.golang.org/genproto/googleapis/api@1.0")
+        self.assertEqual(purl.protocol, "golang")
+        self.assertEqual(purl.namespace, "google.golang.org/genproto/googleapis")
+        self.assertEqual(purl.name, "api")
+        self.assertEqual(
+            str(purl), "pkg:golang/google.golang.org/genproto/googleapis/api@1.0"
+        )
+
+    def test_problem_repr(self):
+        """uSwidProblem repr is balanced"""
+        self.assertEqual(
+            repr(uSwidProblem("all", "foo", since="0.4.7")),
+            'uSwidProblem(kind=all, description="foo", since="0.4.7")',
+        )
+
+    def test_fix_appstream_id(self):
+        """AppStream IDs are suggested as reverse-DNS names"""
+        self.assertEqual(_fix_appstream_id("https://www.intel.com"), "com.intel")
+        self.assertEqual(_fix_appstream_id("https://example.org/foo"), "org.example")
+
+    def test_component_merge_cpe_activation_status(self):
+        """Merging copies the CPE and activation status"""
+        component = uSwidComponent(tag_id="foo")
+        component_new = uSwidComponent(tag_id="foo")
+        component_new.cpe = "cpe:2.3:a:example:foo:1.0:*:*:*:*:*:*:*"
+        component_new.activation_status = "DO NOT SHIP"
+        component.merge(component_new)
+        self.assertEqual(component.cpe, "cpe:2.3:a:example:foo:1.0:*:*:*:*:*:*:*")
+        self.assertEqual(component.activation_status, "DO NOT SHIP")
+
+    def test_component_merge_type_lang(self):
+        """Merging does not reset the type and language to the defaults"""
+        component = uSwidComponent(tag_id="foo")
+        component.type = uSwidComponentType.APPLICATION
+        component.lang = "de-DE"
+        component.merge(uSwidComponent(tag_id="foo"))
+        self.assertEqual(component.type, uSwidComponentType.APPLICATION)
+        self.assertEqual(component.lang, "de-DE")
+
+        # the defaults are still used when exporting
+        component2 = uSwidComponent(tag_id="foo", software_version="1.2.3")
+        self.assertIsNone(component2.type)
+        self.assertIsNone(component2.lang)
+        root = json.loads(uSwidFormatCycloneDX().save(uSwidContainer([component2])))
+        self.assertEqual(root["components"][0]["type"], "firmware")
+
+        # coSWID omits the media for firmware, so load it as the default
+        component2.add_entity(
+            uSwidEntity(name="test", roles=[uSwidEntityRole.TAG_CREATOR])
+        )
+        blob = uSwidFormatCoswid().save(uSwidContainer([component2]))
+        component3 = uSwidFormatCoswid().load(blob)[0]
+        self.assertEqual(component3.type, uSwidComponentType.FIRMWARE)
+
+        # an unset type is not reported as a roundtrip failure
+        with contextlib.redirect_stdout(io.StringIO()) as f:
+            container_roundtrip(uSwidContainer([component2]))
+        self.assertNotIn("uSwidComponent.type", f.getvalue())
+
+    def test_inf_load_license_whitespace(self):
+        """INF license IDs have trailing whitespace removed"""
+        fmt = uSwidFormatInf()
+        fmt.load(
+            b"## @file\n"
+            b"#  Foo\n"
+            b"#  SPDX-License-Identifier: BSD-2-Clause-Patent  \n"
+            b"##\n"
+            b"[Defines]\n"
+            b"  BASE_NAME = Foo\n"
+            b"  VERSION_STRING = 1.0\n",
+            path="Foo.inf",
+        )
+        self.assertEqual(fmt._spdx_ids, ["BSD-2-Clause-Patent"])
 
 
 if __name__ == "__main__":

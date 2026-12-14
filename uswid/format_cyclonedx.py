@@ -149,7 +149,7 @@ class uSwidFormatCycloneDX(uSwidFormatBase):
         component.software_name = data.get("name")
         component.software_version = data.get("version")
         component.summary = data.get("description")
-        component.tag_id = data.get("bom-ref", str(uuid.uuid4()))
+        component.tag_id = data.get("bom-ref")
 
         if "swid" in data:
             if not component.tag_id:
@@ -158,7 +158,9 @@ class uSwidFormatCycloneDX(uSwidFormatBase):
                 component.software_name = data["swid"].get("name")
             if not component.software_version:
                 component.software_version = data["swid"].get("version")
-            component.tag_version = data["swid"].get("tagVersion")
+            component.tag_version = data["swid"].get("tagVersion") or 0
+        if not component.tag_id:
+            component.tag_id = str(uuid.uuid4())
         for eref_data in data.get("externalReferences", []):
             if eref_data["type"] == "vcs":
                 component.add_link(
@@ -278,6 +280,7 @@ class uSwidFormatCycloneDX(uSwidFormatBase):
                 tag_creators.append(data_author["name"])
 
         container = uSwidContainer()
+        components_by_bom_ref: Dict[str, uSwidComponent] = {}
 
         # primary component may live in metadata
         if metadata and metadata.get("component"):
@@ -286,8 +289,10 @@ class uSwidFormatCycloneDX(uSwidFormatBase):
             if not component.tag_version:
                 try:
                     component.tag_version = int(root["version"])
-                except AttributeError:
+                except (KeyError, ValueError, TypeError):
                     pass
+            if metadata["component"].get("bom-ref"):
+                components_by_bom_ref[metadata["component"]["bom-ref"]] = component
             if component.tag_id and not container.get_by_id(component.tag_id):
                 container.append(component)
                 # the person that created the source file
@@ -304,9 +309,14 @@ class uSwidFormatCycloneDX(uSwidFormatBase):
             if not component.tag_version:
                 try:
                     component.tag_version = int(root["version"])
-                except AttributeError:
+                except (KeyError, ValueError, TypeError):
                     pass
-            if component.tag_id and container.get_by_id(component.tag_id):
+            component_existing = (
+                container.get_by_id(component.tag_id) if component.tag_id else None
+            )
+            if data.get("bom-ref"):
+                components_by_bom_ref[data["bom-ref"]] = component_existing or component
+            if component_existing:
                 continue
             container.append(component)
 
@@ -318,31 +328,46 @@ class uSwidFormatCycloneDX(uSwidFormatBase):
 
         for dep in root.get("dependencies", []):
             component_ref = container.get_by_id(dep["ref"])
-            component_other = container.get_by_id(dep["dependsOn"])
             if not component_ref:
                 continue
-            if not component_other:
-                continue
-            if component_other.tag_id == "compiler":
-                component_ref.add_link(
-                    uSwidLink(
-                        rel=uSwidLinkRel.COMPILER, href=component_other.software_name
+
+            # this is an array, but older versions of uSWID saved a string
+            depends_on = dep.get("dependsOn", [])
+            if isinstance(depends_on, str):
+                depends_on = [depends_on]
+            for depends_on_ref in depends_on:
+                component_other = container.get_by_id(depends_on_ref)
+                if not component_other:
+                    continue
+                if component_other.tag_id == "compiler":
+                    component_ref.add_link(
+                        uSwidLink(
+                            rel=uSwidLinkRel.COMPILER,
+                            href=component_other.software_name,
+                        )
                     )
-                )
-            else:
-                component_ref.add_link(
-                    uSwidLink(rel=uSwidLinkRel.COMPONENT, href=component_other.tag_id)
-                )
+                else:
+                    component_ref.add_link(
+                        uSwidLink(
+                            rel=uSwidLinkRel.COMPONENT, href=component_other.tag_id
+                        )
+                    )
 
         for ann in root.get("annotations", []):
-            component_ref = container.get_by_id(ann["bom-ref"])
-            if not component_ref:
-                continue
+            date: Optional[datetime] = None
             try:
                 date = datetime.fromisoformat(ann["timestamp"])
-            except AttributeError:
-                date = None
-            component_ref.add_evidence(uSwidEvidence(date=date, device_id=ann["text"]))
+            except (KeyError, ValueError, TypeError):
+                pass
+            for subject in ann.get("subjects", []):
+                component_ref = components_by_bom_ref.get(
+                    subject
+                ) or container.get_by_id(subject)
+                if not component_ref:
+                    continue
+                component_ref.add_evidence(
+                    uSwidEvidence(date=date, device_id=ann.get("text") or None)
+                )
 
         return container
 
@@ -396,9 +421,31 @@ class uSwidFormatCycloneDX(uSwidFormatBase):
 
         # find components
         components: List[Dict[str, Any]] = []
-        dependencies: List[Dict[str, str]] = []
+        dependencies: Dict[Optional[str], List[str]] = {}
+        annotations: List[Dict[str, Any]] = []
+        components_by_link_id = container.get_components_by_link_id()
         for component in container:
-            components.append(self._save_component(component))
+            # annotations need a reference to the component
+            bom_ref = component.tag_id
+            if not bom_ref and component.evidences:
+                bom_ref = str(uuid.uuid4())
+            components.append(self._save_component(component, bom_ref=bom_ref))
+            for evidence in component.evidences:
+                # the timestamp and text are both required
+                annotations.append(
+                    {
+                        "subjects": [bom_ref],
+                        "annotator": {
+                            "component": {"type": "application", "name": "uSWID"}
+                        },
+                        "timestamp": (
+                            evidence.date.isoformat()
+                            if evidence.date
+                            else metadata["timestamp"]
+                        ),
+                        "text": evidence.device_id or "",
+                    }
+                )
             for link in component.links:
                 if link.rel in [uSwidLinkRel.COMPILER]:
                     components.append(
@@ -406,19 +453,29 @@ class uSwidFormatCycloneDX(uSwidFormatBase):
                             uSwidComponent(tag_id="compiler", software_name=link.href)
                         )
                     )
-                    dependencies.append(
-                        {"ref": component.tag_id, "dependsOn": "compiler"}
-                    )
-                if link.rel in [uSwidLinkRel.COMPONENT]:
-                    dependencies.append(
-                        {"ref": component.tag_id, "dependsOn": link.href}
-                    )
+                    dependencies.setdefault(component.tag_id, []).append("compiler")
+                if link.rel in [uSwidLinkRel.COMPONENT] and link.href:
+                    # use the same ID as the bom-ref of the target component
+                    link_id = link.href
+                    if link_id.startswith("swid:"):
+                        link_id = link_id[5:]
+                    component_tgt = link.component or components_by_link_id.get(link_id)
+                    if component_tgt and component_tgt.tag_id:
+                        depends_on = component_tgt.tag_id
+                    else:
+                        depends_on = link_id
+                    dependencies.setdefault(component.tag_id, []).append(depends_on)
 
         # optional
         if components:
             root["components"] = components
         if dependencies:
-            root["dependencies"] = dependencies
+            root["dependencies"] = [
+                {"ref": ref, "dependsOn": depends_on}
+                for ref, depends_on in dependencies.items()
+            ]
+        if annotations:
+            root["annotations"] = annotations
 
         return json.dumps(root, indent=2, ensure_ascii=False).encode()
 
@@ -438,10 +495,11 @@ class uSwidFormatCycloneDX(uSwidFormatBase):
             data["resolves"] = resolves
         return data
 
-    def _save_component(self, component: uSwidComponent) -> Dict[str, Any]:
+    def _save_component(
+        self, component: uSwidComponent, bom_ref: Optional[str] = None
+    ) -> Dict[str, Any]:
         root: Dict[str, Any] = {}
-        if component.type:
-            root["type"] = str(component.type)
+        root["type"] = str(component.type or uSwidComponentType.FIRMWARE)
         if component.persistent_id:
             root["group"] = component.persistent_id
         if component.cpe:
@@ -452,8 +510,8 @@ class uSwidFormatCycloneDX(uSwidFormatBase):
             root["version"] = component.software_version
         if component.summary:
             root["description"] = component.summary
-        if component.tag_id:
-            root["bom-ref"] = component.tag_id
+        if bom_ref or component.tag_id:
+            root["bom-ref"] = bom_ref or component.tag_id
 
         swid: Dict[str, Any] = {}
         if component.tag_version and component.tag_version > 1:
@@ -570,18 +628,6 @@ class uSwidFormatCycloneDX(uSwidFormatBase):
                 )
         if hashes:
             root["hashes"] = hashes
-
-        # annotations
-        annotations: List[Dict[str, Any]] = []
-        for evidence in component.evidences:
-            annotation = {"subjects": [component.tag_id], "annotator": "component"}
-            if evidence.date:
-                annotation["timestamp"] = evidence.date.isoformat()
-            if evidence.device_id:
-                annotation["text"] = evidence.device_id
-            annotations.append(annotation)
-        if annotations:
-            root["annotations"] = annotations
 
         # properties
         if metadata:

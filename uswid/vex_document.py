@@ -32,7 +32,7 @@ class uSwidVexDocument:
         self.trusted_entity: Optional[uSwidEntity] = None
         """
         The entity that produced this document.
-        NOTE: This is not necessarily the vex document author, this is explitly the vendor that
+        NOTE: This is not necessarily the vex document author, this is explicitly the vendor that
         uploaded the VEX document
         """
 
