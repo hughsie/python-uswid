@@ -224,18 +224,21 @@ class uSwidFormatUswid(uSwidFormatBase):
             self.format = uSwidPayloadFormat.COSWID
 
         # decompress
-        if self.compression == uSwidPayloadCompression.NONE:
-            pass
-        elif self.compression == uSwidPayloadCompression.ZLIB:
-            payload = zlib.decompress(payload)
-        elif self.compression == uSwidPayloadCompression.LZMA:
-            payload = lzma.decompress(payload)
-        elif self.compression == uSwidPayloadCompression.LZMA_ALONE:
-            payload = lzma.decompress(payload, format=lzma.FORMAT_ALONE)
-        else:
-            raise NotSupportedError(
-                f"file has unknown compression type {self.compression}"
-            )
+        try:
+            if self.compression == uSwidPayloadCompression.NONE:
+                pass
+            elif self.compression == uSwidPayloadCompression.ZLIB:
+                payload = zlib.decompress(payload)
+            elif self.compression == uSwidPayloadCompression.LZMA:
+                payload = lzma.decompress(payload)
+            elif self.compression == uSwidPayloadCompression.LZMA_ALONE:
+                payload = lzma.decompress(payload, format=lzma.FORMAT_ALONE)
+            else:
+                raise NotSupportedError(
+                    f"file has unknown compression type {self.compression}"
+                )
+        except lzma.LZMAError as e:
+            raise NotSupportedError(f"invalid LZMA payload: {e}") from e
 
         # read each blob of specified format
         payload_offset = 0

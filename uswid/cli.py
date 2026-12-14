@@ -13,7 +13,6 @@ from typing import Optional, List, Dict, Any, Set
 import argparse
 import socket
 import json
-import lzma
 import os
 import sys
 import uuid
@@ -448,7 +447,7 @@ def main():
         except FileNotFoundError:
             print(f"{filepath} does not exist")
             sys.exit(1)
-        except (NotSupportedError, lzma.LZMAError) as e:
+        except NotSupportedError as e:
             print(e)
             sys.exit(1)
 

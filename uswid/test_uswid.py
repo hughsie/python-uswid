@@ -1506,7 +1506,7 @@ rel = see-also
             struct.pack("<16sBHIBB", USWID_HEADER_MAGIC, 3, 25, len(payload), 1, 3)
             + payload
         )
-        with self.assertRaises(lzma.LZMAError):
+        with self.assertRaises(NotSupportedError):
             uSwidFormatUswid().load(blob)
 
         # LZMA still reads both containers
@@ -2001,7 +2001,7 @@ rel = see-also
             self.assertEqual(root["components"][0]["name"], "a")
 
     def test_cli_lzma_error(self):
-        """CLI reports lzma.LZMAError cleanly without a traceback"""
+        """CLI reports invalid LZMA payload cleanly without a traceback"""
         with tempfile.TemporaryDirectory() as tmpdir:
             bad_path = os.path.join(tmpdir, "bad.uswid")
             payload = lzma.compress(b"\x00" * 16)
