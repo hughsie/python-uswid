@@ -2000,6 +2000,27 @@ rel = see-also
                 root = json.load(f)
             self.assertEqual(root["components"][0]["name"], "a")
 
+    def test_cli_lzma_error(self):
+        """CLI reports lzma.LZMAError cleanly without a traceback"""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            bad_path = os.path.join(tmpdir, "bad.uswid")
+            payload = lzma.compress(b"\x00" * 16)
+            blob = (
+                struct.pack("<16sBHIBB", USWID_HEADER_MAGIC, 3, 25, len(payload), 1, 3)
+                + payload
+            )
+            with open(bad_path, "wb") as f:
+                f.write(blob)
+            res = subprocess.run(
+                [sys.executable, "-m", "uswid.cli", "--load", bad_path],
+                check=False,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(res.returncode, 1)
+            self.assertEqual(res.stderr, "")
+            self.assertTrue(res.stdout.strip())
+
     def test_vcs_bare_filename(self):
         """VCS queries for a bare filename use the current directory"""
         vcs = uSwidVcs(filepath="README.md")
