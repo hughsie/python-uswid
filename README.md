@@ -61,7 +61,8 @@ The uSWID header in full, which is 42 bytes for version 5:
     uint8_t       payload compression type
                     0x00: none
                     0x01: zlib
-                    0x02: lzma
+                    0x02: lzma, the .xz container
+                    0x03: lzma_alone, the legacy .lzma container, e.g. for EDK2
     uint8_t       payload format
                     0x00: coSWID
                     0x01: CycloneDX
@@ -84,7 +85,7 @@ The uSWID header is automatically added when the file extension is `.uswid`, e.g
 |---------|-----------------------------------------------------|
 | 5       | Added source GUID, e.g. to match the ESRT entry     |
 | 4       | Added payload format and CycloneDX and SPDX support |
-| 3       | Added payload compression and LZMA support          |
+| 3       | Added payload compression, LZMA and LZMA_ALONE      |
 | 2       | Added flags to header, which included Zlib support  |
 | 1       | Initial version                                     |
 
