@@ -77,5 +77,4 @@ setup(
             "__init__.pyi",
         ]
     },
-    setup_requires=["wheel"],
 )
